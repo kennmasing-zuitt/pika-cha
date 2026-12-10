@@ -467,3 +467,36 @@ body {
         font-size: 9rem;
     }
 }
+
+/* One centred container for all content (AGENTS.md: max 1920px). */
+
+.container-max {
+    width: 100%;
+    max-width: var(--container-max);
+    margin-inline: auto;
+}
+
+.cm-nav {
+    --bs-navbar-padding-x: 0;
+}
+
+.cm-nav-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: var(--cm-margin);
+}
+
+.cm-footer {
+    background: var(--band);
+    color: var(--on-band);
+}
+
+.cm-footer-inner {
+    padding: 32px var(--cm-margin);
+}
+
+.cm-error {
+    color: var(--error);
+}
