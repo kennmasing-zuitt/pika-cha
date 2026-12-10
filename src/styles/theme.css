@@ -1,0 +1,73 @@
+/* Ceremonial Mischief — colour modes. Light is default; dark via [data-theme="dark"] or OS preference. */
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+JP:wght@300;400;500&family=Noto+Serif+JP:wght@900&display=swap');
+
+:root {
+  --primary: #345C36;
+  --on-primary: #F3EFE4;
+  --primary-deep: #1E3522;
+  --secondary: #E289B3;
+  --secondary-text: #A3346A;
+  --tertiary: #7DB53C;
+  --wash: #F7D0E1;
+  --neutral: #F3EFE4;
+  --surface: #FBF9F4;
+  --text: #1E3522;
+  --text-muted: #56664F;
+  --border: #D9D3C4;
+  --error: #A8321E;
+  --on-error: #FBF9F4;
+  --on-fill: #1E3522;          /* text on Sakura / Wash / Leaf fills */
+  --illustration-line: #345C36;
+  --illustration-rim: #F3EFE4;
+
+  --font-heading: 'Anton', 'Arial Narrow', sans-serif;
+  --font-body: 'Noto Sans JP', system-ui, sans-serif;
+  --font-kanji: 'Noto Serif JP', serif;
+
+  --rim: 0 0 0 3px var(--neutral), 0 0 0 5px var(--primary);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --primary: #8CC04A;
+  --on-primary: #12201A;
+  --primary-deep: #A9D46E;
+  --secondary: #EE9CC3;
+  --secondary-text: #EE9CC3;
+  --tertiary: #8CC04A;
+  --wash: #3B2431;
+  --neutral: #12201A;
+  --surface: #1B2E22;
+  --text: #F3EFE4;
+  --text-muted: #AEB8A6;
+  --border: #3E5A44;
+  --error: #FF8A73;
+  --on-error: #12201A;
+  --on-fill: #12201A;
+  --illustration-line: #F3EFE4;
+  --illustration-rim: #12201A;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --primary: #8CC04A;
+    --on-primary: #12201A;
+    --primary-deep: #A9D46E;
+    --secondary: #EE9CC3;
+    --secondary-text: #EE9CC3;
+    --tertiary: #8CC04A;
+    --wash: #3B2431;
+    --neutral: #12201A;
+    --surface: #1B2E22;
+    --text: #F3EFE4;
+    --text-muted: #AEB8A6;
+    --border: #3E5A44;
+    --error: #FF8A73;
+    --on-error: #12201A;
+    --on-fill: #12201A;
+    --illustration-line: #F3EFE4;
+    --illustration-rim: #12201A;
+    color-scheme: dark;
+  }
+}

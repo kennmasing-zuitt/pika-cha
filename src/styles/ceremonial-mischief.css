@@ -1,0 +1,469 @@
+/* Ceremonial Mischief app styles. Colour and font tokens come from ./theme.css
+   (imported first in main.js); rules come from DESIGN.md in the repo root. */
+
+:root {
+    --cm-margin: 64px;
+    --cm-gutter: 24px;
+    --cm-max-width: 1280px;
+
+    --cm-radius-sm: 8px;
+    --cm-radius-md: 14px;
+    --cm-radius-lg: 24px;
+    --cm-radius-xl: 36px;
+    --cm-radius-full: 999px;
+
+    /* Bootstrap mapped onto the theme tokens. The *-rgb values must be literal, so they repeat per mode below. */
+    --bs-body-bg: var(--neutral);
+    --bs-body-color: var(--text);
+    --bs-body-font-family: var(--font-body);
+    --bs-body-font-size: 1rem;
+    --bs-body-font-weight: 400;
+    --bs-body-line-height: 1.6;
+    --bs-emphasis-color: var(--primary-deep);
+    --bs-secondary-color: var(--text-muted);
+    --bs-secondary-bg: var(--surface);
+    --bs-tertiary-bg: var(--surface);
+    --bs-heading-color: var(--primary);
+    --bs-primary: var(--primary);
+    --bs-link-color: var(--primary);
+    --bs-link-hover-color: var(--primary-deep);
+    --bs-border-color: var(--border);
+    --bs-focus-ring-color: var(--primary);
+    --bs-border-radius: var(--cm-radius-md);
+    --bs-border-radius-sm: var(--cm-radius-sm);
+    --bs-border-radius-lg: var(--cm-radius-lg);
+    --bs-border-radius-xl: var(--cm-radius-xl);
+    --bs-border-radius-xxl: var(--cm-radius-xl);
+    --bs-border-radius-pill: var(--cm-radius-full);
+    --bs-box-shadow: none;
+    --bs-box-shadow-sm: none;
+    --bs-box-shadow-lg: none;
+    --bs-box-shadow-inset: none;
+
+    --bs-body-bg-rgb: 243, 239, 228;
+    --bs-body-color-rgb: 30, 53, 34;
+    --bs-primary-rgb: 52, 92, 54;
+    --bs-link-color-rgb: 52, 92, 54;
+    --bs-link-hover-color-rgb: 30, 53, 34;
+}
+
+[data-theme="dark"] {
+    --bs-body-bg-rgb: 18, 32, 26;
+    --bs-body-color-rgb: 243, 239, 228;
+    --bs-primary-rgb: 140, 192, 74;
+    --bs-link-color-rgb: 140, 192, 74;
+    --bs-link-hover-color-rgb: 169, 212, 110;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bs-body-bg-rgb: 18, 32, 26;
+        --bs-body-color-rgb: 243, 239, 228;
+        --bs-primary-rgb: 140, 192, 74;
+        --bs-link-color-rgb: 140, 192, 74;
+        --bs-link-hover-color-rgb: 169, 212, 110;
+    }
+}
+
+html {
+    background: var(--neutral);
+}
+
+body {
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+}
+
+/* Paper-cut rim instead of a blurred focus glow. */
+:focus-visible,
+.btn:focus-visible,
+.navbar-toggler:focus-visible,
+.nav-link:focus-visible {
+    outline: none;
+    box-shadow: var(--rim);
+    border-radius: var(--cm-radius-sm);
+}
+
+.btn:focus-visible {
+    border-radius: var(--cm-radius-full);
+}
+
+/* Type */
+
+.display,
+.h-anton {
+    margin: 0;
+    font-family: var(--font-heading);
+    font-weight: 400;
+    text-transform: uppercase;
+}
+
+.display {
+    font-size: 7.5rem;
+    line-height: 0.9;
+    letter-spacing: 0.005em;
+}
+
+.label {
+    font: 500 0.75rem/1.2 var(--font-body);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.text-muted-cm {
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+.price {
+    font: 500 1.25rem/1.2 var(--font-body);
+    font-variant-numeric: tabular-nums;
+    color: var(--primary-deep);
+}
+
+.kanji {
+    font: 900 2rem/1.15 var(--font-kanji);
+    color: var(--primary);
+    writing-mode: vertical-rl;
+}
+
+.page {
+    max-width: calc(var(--cm-max-width) + 2 * var(--cm-margin));
+    margin: 0 auto;
+    padding: var(--cm-gutter) var(--cm-margin) 112px;
+}
+
+/* Nav bar */
+
+.cm-nav {
+    --bs-navbar-padding-x: var(--cm-margin);
+    --bs-navbar-padding-y: 0;
+    --bs-navbar-color: var(--text);
+    --bs-navbar-hover-color: var(--primary);
+    --bs-navbar-active-color: var(--primary);
+    --bs-navbar-brand-color: var(--primary);
+    --bs-navbar-brand-hover-color: var(--primary-deep);
+    --bs-navbar-toggler-border-color: transparent;
+    --bs-navbar-toggler-focus-width: 0;
+    --bs-navbar-nav-link-padding-x: 0;
+    min-height: 72px;
+    background: var(--neutral);
+    border-bottom: 1px solid var(--border);
+}
+
+.cm-brand {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 0;
+    margin: 0;
+}
+
+.cm-brand-name {
+    font: 400 1.75rem/1 var(--font-heading);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.cm-nav .navbar-nav {
+    gap: 32px;
+}
+
+.cm-nav .nav-link {
+    font: 500 0.75rem/1 var(--font-body);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    transition: color 0.2s ease-out;
+}
+
+.cm-nav .nav-link.router-link-exact-active {
+    position: relative;
+}
+
+.cm-nav .nav-link.router-link-exact-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0.14em;
+    bottom: 2px;
+    height: 2px;
+    border-radius: var(--cm-radius-full);
+    background: currentColor;
+}
+
+.cm-nav .navbar-toggler {
+    height: 71px;
+    padding: 0;
+    border: 0;
+    color: var(--primary);
+}
+
+.cm-nav .navbar-toggler-icon {
+    width: 28px;
+    height: 14px;
+    background: currentColor;
+    -webkit-mask: url("../assets/menu.svg") no-repeat center / 28px 14px;
+    mask: url("../assets/menu.svg") no-repeat center / 28px 14px;
+}
+
+/* Origin highlight: Wash bar behind tracked origin text. */
+
+.origin-highlight {
+    display: inline-block;
+    padding: 4px 8px;
+    border-radius: var(--cm-radius-sm);
+    background: var(--wash);
+    color: var(--text);
+}
+
+/* Buttons: pills, label type, 52px tall. One primary per view. */
+
+.btn-primary,
+.btn-secondary {
+    --bs-btn-padding-x: 28px;
+    --bs-btn-padding-y: 0;
+    --bs-btn-font-family: var(--font-body);
+    --bs-btn-font-size: 0.75rem;
+    --bs-btn-font-weight: 500;
+    --bs-btn-line-height: 1.2;
+    --bs-btn-border-radius: var(--cm-radius-full);
+    --bs-btn-border-width: 2px;
+    --bs-btn-box-shadow: none;
+    --bs-btn-focus-box-shadow: var(--rim);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 52px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    transition:
+        background-color 0.2s ease-out,
+        color 0.2s ease-out;
+}
+
+.btn-primary {
+    --bs-btn-color: var(--on-primary);
+    --bs-btn-bg: var(--primary);
+    --bs-btn-border-color: var(--primary);
+    --bs-btn-hover-color: var(--on-primary);
+    --bs-btn-hover-bg: var(--primary-deep);
+    --bs-btn-hover-border-color: var(--primary-deep);
+    --bs-btn-active-color: var(--on-primary);
+    --bs-btn-active-bg: var(--primary-deep);
+    --bs-btn-active-border-color: var(--primary-deep);
+    --bs-btn-disabled-color: var(--text-muted);
+    --bs-btn-disabled-bg: var(--border);
+    --bs-btn-disabled-border-color: var(--border);
+}
+
+.btn-secondary {
+    --bs-btn-color: var(--primary);
+    --bs-btn-bg: var(--surface);
+    --bs-btn-border-color: var(--primary);
+    --bs-btn-hover-color: var(--primary-deep);
+    --bs-btn-hover-bg: var(--wash);
+    --bs-btn-hover-border-color: var(--primary);
+    --bs-btn-active-color: var(--primary-deep);
+    --bs-btn-active-bg: var(--wash);
+    --bs-btn-active-border-color: var(--primary);
+    --bs-btn-disabled-color: var(--text-muted);
+    --bs-btn-disabled-bg: var(--surface);
+    --bs-btn-disabled-border-color: var(--border);
+}
+
+/* Hero band: Sakura rounded panel with one giant Anton word. */
+
+.hero-band {
+    position: relative;
+    padding: 64px;
+    border-radius: var(--cm-radius-xl);
+    background: var(--secondary);
+    color: var(--on-fill);
+}
+
+/* Text on Sakura uses --on-fill: Primary Deep in light mode, near-black in dark mode. */
+.hero-band .display {
+    margin-top: 16px;
+    color: var(--on-fill);
+}
+
+.hero-band p {
+    margin: 24px 0 0;
+    color: var(--on-fill);
+    font-size: 1.125rem;
+    font-weight: 300;
+}
+
+.hero-band .btn-primary {
+    margin-top: 32px;
+}
+
+.hero-band .price {
+    color: inherit;
+}
+
+/* Plain section: label, Anton heading, short copy. */
+
+.cm-section {
+    padding: 64px 0;
+}
+
+.cm-section h1 {
+    font-size: 4rem;
+    line-height: 0.95;
+    letter-spacing: 0.01em;
+    color: var(--primary);
+}
+
+.cm-section .origin-highlight {
+    margin-bottom: 24px;
+}
+
+.cm-section p {
+    margin: 24px 0 0;
+    color: var(--text-muted);
+}
+
+/* Surface card with the paper-cut rim on hover. */
+
+.cm-card {
+    padding: 20px;
+    border-radius: var(--cm-radius-lg);
+    background: var(--surface);
+    color: var(--text);
+    transition: box-shadow 0.2s ease-out;
+}
+
+.cm-card:hover,
+.cm-card.is-selected {
+    box-shadow: var(--rim);
+}
+
+.grade-badge {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: var(--cm-radius-full);
+    background: var(--tertiary);
+    color: var(--on-fill);
+    font: 500 0.75rem/1.2 var(--font-body);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+/* Not found */
+
+.not-found {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--cm-gutter);
+    align-items: start;
+    padding: 64px 0;
+}
+
+.not-found-code {
+    font-size: 16rem;
+    line-height: 0.85;
+    color: var(--primary);
+}
+
+.not-found-message {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+    max-width: 420px;
+    margin-top: 32px;
+}
+
+.not-found-kanji {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.not-found-message p {
+    margin: 0;
+    color: var(--text-muted);
+}
+
+/* notyf toast: success uses Young Leaf with Primary Deep text and a check icon. notyf sets colours inline, so these need !important. */
+
+.notyf__toast,
+.notyf__wrapper,
+.notyf__ripple {
+    border-radius: var(--cm-radius-md);
+    box-shadow: none;
+}
+
+.notyf__toast--success,
+.notyf__toast--success .notyf__ripple {
+    background: var(--tertiary) !important;
+}
+
+.notyf__toast--success .notyf__message {
+    color: var(--on-fill);
+}
+
+.notyf__message {
+    font: 500 0.8125rem/1.5 var(--font-body);
+    letter-spacing: 0.06em;
+}
+
+.notyf__icon--success {
+    background: var(--on-fill) !important;
+    color: var(--tertiary) !important;
+}
+
+.notyf__toast--error,
+.notyf__toast--error .notyf__ripple {
+    background: var(--error) !important;
+}
+
+.notyf__toast--error .notyf__message {
+    color: var(--on-error);
+}
+
+/* Phone */
+
+@media (max-width: 767.98px) {
+    :root {
+        --cm-margin: 20px;
+    }
+
+    .cm-nav .navbar-nav {
+        gap: 0;
+        padding: 8px 0 16px;
+    }
+
+    .cm-nav .nav-link {
+        align-self: flex-start;
+        padding: 16px 0;
+    }
+
+    .display {
+        font-size: 4rem;
+    }
+
+    .hero-band {
+        padding: 40px 24px;
+        border-radius: var(--cm-radius-lg);
+    }
+
+    .cm-section h1 {
+        font-size: 2.5rem;
+    }
+
+    .not-found {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .not-found-kanji {
+        display: none;
+    }
+
+    .not-found-code {
+        font-size: 9rem;
+    }
+}
