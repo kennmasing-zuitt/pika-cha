@@ -5,8 +5,9 @@ brand: Pika Cha  # temporary shop name, pending partner decision
 description: >-
   E-commerce design system for Pika Cha (temporary brand name), a shop selling high-grade matcha sourced from
   Uji and Kyoto. Woodblock-ink illustration, sakura-pink fields and rice-paper
-  cream; a tea ceremony performed with a grin. Light mode is the default;
-  dark mode lives in the Colors section and theme.css.
+  cream; a tea ceremony performed with a grin. Light and dark (Forest + leaf)
+  are both MVP themes; dark values live in the Colors section and theme.css.
+  Approved screens: docs/design/figma.md.
 colors:
   primary: "#345C36"
   on-primary: "#F3EFE4"
@@ -22,6 +23,10 @@ colors:
   border: "#D9D3C4"
   error: "#A8321E"
   on-error: "#FBF9F4"
+  on-fill: "#1E3522"
+  band: "#1E3522"
+  on-band: "#F3EFE4"
+  hero-heading: "#345C36"
 typography:
   display:
     fontFamily: Anton
@@ -120,7 +125,7 @@ components:
     typography: "{typography.body-md}"
   hero-band:
     backgroundColor: "{colors.secondary}"
-    textColor: "{colors.primary-deep}"
+    textColor: "{colors.hero-heading}"
     typography: "{typography.display}"
     rounded: "{rounded.xl}"
     padding: 64px
@@ -179,10 +184,14 @@ components:
     padding: 12px 16px
   cart-count:
     backgroundColor: "{colors.secondary}"
-    textColor: "{colors.primary-deep}"
+    textColor: "{colors.on-fill}"
     typography: "{typography.label}"
     rounded: "{rounded.full}"
     size: 22px
+  footer:
+    backgroundColor: "{colors.band}"
+    textColor: "{colors.on-band}"
+    typography: "{typography.body-sm}"
 ---
 
 ## Overview
@@ -218,6 +227,9 @@ canvas; the rest exist for function.
   campaign panels, the cart count. Never a button. Forest Ink on Sakura is
   3.1:1, so it's allowed only for display type at 48px or more; all
   smaller text on Sakura uses Primary Deep (5.33:1).
+- **Hero heading (#345C36):** the giant hero word is Forest Ink in **both**
+  themes (approved round 1). It's display type only, so 3.1:1 on Sakura is
+  allowed. The hero tagline under it stays Primary Deep (`on-fill`).
 - **Secondary Text (#A3346A):** sakura deepened for small text: sale labels,
   "limited harvest" notes. 5.61:1 against cream.
 - **Tertiary, Young Leaf (#7DB53C):** grade badges and the freshness mark
@@ -232,33 +244,61 @@ canvas; the rest exist for function.
 - **Error (#A8321E):** off-palette vermilion, so an error is never confused
   with the green action or the pink brand surface. Always shown with an icon
   and words.
+- **On-fill (#1E3522):** text on Sakura, Wash and Leaf fills, in both themes.
+- **Band (#1E3522) / On-band (#F3EFE4):** the footer. 11.51:1.
 
 Success uses Young Leaf with a check icon and Primary Deep text, never pink.
 
-### Dark mode
+### Dark mode — Forest + leaf (approved)
 
-Same token names; the night version of a tea room. Lowest text pair: 6.25:1.
+Same token names. The night version is **green, not black**: a forest page,
+lighter forest cards, leaf-green image wells, and the Sakura hero kept as the
+anchor that links both themes. Pick B of the round-1 comparison.
 
-- `primary`: **#8CC04A** (Young Leaf lifted; the action fill in dark mode)
-- `on-primary`: **#12201A** (7.82:1 on primary)
-- `primary-deep`: **#A9D46E** (hover of primary)
-- `secondary`: **#EE9CC3** (brand surfaces; text on it uses #12201A, 8.16:1)
-- `secondary-text`: **#EE9CC3** (6.97:1 on surface)
-- `tertiary`: **#8CC04A** (grade badges, text #12201A)
-- `wash`: **#3B2431** (dark plum wash; cream text 12.33:1, pink text 6.87:1)
-- `neutral`: **#12201A** (page)
-- `surface`: **#1B2E22** (cards, inputs)
-- `text`: **#F3EFE4** (14.65:1 on page, 12.51:1 on surface)
-- `text-muted`: **#AEB8A6** (8.18:1 on page, 6.99:1 on surface)
-- `border`: **#3E5A44**
-- `error`: **#FF8A73**, `on-error`: **#12201A** (7.32:1 on page)
+| Token | Dark value | Check |
+| --- | --- | --- |
+| `neutral` (page) | **#255B35** | text 6.96:1 |
+| `surface` (cards, inputs) | **#326E43** | text 5.30:1 |
+| `wash` (image wells) | **#85B837** | on-fill 5.61:1 |
+| `text` | **#F3EFE4** | see above |
+| `text-muted` | **#E0E8D8** | 6.36:1 page, 4.85:1 surface |
+| `primary` (action fill) | **#8CC04A** | on-primary 7.82:1 |
+| `on-primary` | **#12201A** | |
+| `primary-deep` (hover) | **#A9D46E** | on-primary 9.89:1 |
+| `secondary` (Sakura) | **#E289B3** | unchanged from light |
+| `secondary-text` | **#FFD6E7** | 6.10:1 page, 4.65:1 surface |
+| `tertiary` | **#8CC04A** | |
+| `border` | **#77A56A** | decorative hairline |
+| `error` | **#FFDCD3** | 6.26:1 page, 4.77:1 surface |
+| `on-error` | **#12201A** | 13.17:1 on error |
+| `on-fill` | **#1E3522** | Sakura 5.33:1, Leaf 5.61:1 |
+| `band` (footer) | **#1C472A** | on-band 9.21:1 |
+| `on-band` | **#F3EFE4** | |
+| `hero-heading` | **#345C36** | same as light |
 
-What changes: in dark mode, Forest Ink becomes the page family, so the
-action colour moves to Young Leaf. Illustrations swap ink lines to cream
-(#F3EFE4) with a dark rim (#12201A), keeping the paper-cut look in reverse.
-Sakura stays as the brand surface in both modes. Code tokens live in
-`theme.css` (`:root` = light, `[data-theme="dark"]` = dark, plus
-`prefers-color-scheme`).
+Rules for dark mode:
+
+- `primary` (#8CC04A) is a **fill**, not a text colour, on dark surfaces
+  (2.83:1 on surface). Links and labels on forest use `text`.
+- Illustrations keep their **light** colours (cream object, Forest Ink lines)
+  and sit on Leaf wells. Don't invert them.
+- The hero band, hero heading and hero illustration look the same in both
+  themes.
+- `secondary-text` and `error` are lighter than the Figma Night variables
+  (#EE9CC3, #FF8A73), which fail AA as small text on forest. Use the values
+  above in code; Figma is to be synced.
+
+Code tokens live in `src/styles/theme.css` (`:root` = light,
+`[data-theme="dark"]` = dark, plus `prefers-color-scheme`).
+
+### Theme switch (MVP)
+
+- One icon-only button at the far right of every nav: moon = switch to dark,
+  sun = switch to light. 44×44px hit area, `aria-label` names the action.
+- Set `data-theme` on `<html>`. Save an explicit choice in `localStorage`;
+  with no saved choice, follow `prefers-color-scheme`.
+- Apply the saved theme before first paint (inline script in `index.html`) so
+  the page doesn't flash the wrong theme.
 
 ## Typography
 
@@ -281,8 +321,16 @@ Copy rule: short lines, no paragraphs over 3 sentences, never a wall of text.
 
 ## Layout
 
-12-column grid, max width 1280px, 24px gutters, 4px spacing base. Wide
-margins; space is the quiet field the drawings move across.
+12-column grid, 24px gutters, 4px spacing base. Wide margins; space is the
+quiet field the drawings move across. Design frames are 1440px (desktop) and
+390px (mobile); tablet follows the mobile stack up to 991px.
+
+**Wide screens (required, no Figma frames):** all content sits in one centred
+container capped at **1920px** (`max-width: 1920px; margin-inline: auto`).
+Nav and footer backgrounds may span the full viewport, but their content,
+text, buttons and links stay inside the container. Keep the approved grid
+counts; centre fixed-width multi-part blocks (cart, checkout, auth forms) as
+one unit. Check at 2560px during development.
 
 Key screens:
 
@@ -304,7 +352,27 @@ Key screens:
   `price` style (tabular figures).
 
 Short rows of equal items (steps, grades, sizes) are centred; everything else
-aligns to a hard left edge.
+aligns to a hard left edge. Exceptions approved in round 1: Register and Log in
+headings, the "Create an account." line and the switch line ("Already have an
+account? LOG IN" / "New here? REGISTER") are centred; on the product page only
+the product name is centred.
+
+MVP screens are defined by the Figma file (S70–S74). The Home, filters, brew
+guide and tasting notes above are Post-MVP direction.
+
+### Copy (approved)
+
+Keep text minimal: layout explains the action. Approved lines:
+
+- Hero: **"Stone-ground, one bowl at a time."**
+- Register lead: "Create an account."
+- Guest on product page: "You need an account to add to cart."
+- Empty cart: "Nothing in the bowl yet" + "Your cart is empty."
+- Order placed: "Thank you. Your matcha is on its way."
+- Footer only: "Matcha from Uji and Kyoto. Shipped worldwide."
+
+Don't add counts ("6 matcha", "7 products · 6 active"), repeated taglines or
+helper text beyond these. Field labels and error messages are always allowed.
 
 ## Elevation & Depth
 
@@ -329,16 +397,25 @@ texture is sparse hatching where an object meets the ground.
 - `button-secondary`: surface pill with a 2px Primary outline; hover fills
   with Wash.
 - `hero-band`: Sakura rounded panel, giant Anton word, one illustration.
-- `product-card`: surface card, Wash image well, origin highlight, name (h3),
-  grade badge, price. Hover and selected states use the paper-cut rim.
-- `grade-badge`: Young Leaf pill: CEREMONIAL, PREMIUM, CULINARY.
+- `product-card`: surface card, Wash image well, name (h3), description,
+  price. MVP shows the same drawn tin in every image well (the API has no
+  image field); origin highlight and grade badge are Post-MVP. Hover and
+  selected states use the paper-cut rim.
+- `grade-badge`: Young Leaf pill: CEREMONIAL, PREMIUM, CULINARY. **Post-MVP**
+  (the API has no grade field). In the MVP, Young Leaf marks the Active status
+  chip and success banners.
 - `origin-highlight`: Wash bar behind tracked origin text, as on the canvas
-  footer ("UJI · KYOTO").
+  footer ("UJI · KYOTO"). **Post-MVP** (the API has no origin field).
 - `origin-kanji`: optional vertical kanji column, decorative.
 - `price-tag`: tabular figures; a sale price adds `sale-label` in Secondary
   Text.
 - `input`: surface field, Border outline, focus with the paper-cut rim.
 - `cart-count`: small Sakura dot with Primary Deep figure.
+- `button-outline` (View cart): 2px Primary outline, no fill. Desktop: it
+  shares the row with Add to cart at 8:4. Mobile: full width under Add to
+  cart.
+- `theme-toggle`: see Theme switch.
+- `footer`: Band fill, On-band text, the only place the tagline appears.
 - `error-banner`: vermilion with icon and short message.
 - `divider`: 1px Border fill, `aria-hidden`.
 
