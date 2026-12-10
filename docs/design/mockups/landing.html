@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landing mockup · Amplified Hollow</title>
+<!-- Static mockup of the event booking home page. Tokens follow /DESIGN.md. Event data and images are placeholders. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=DM+Mono&family=Instrument+Sans:wght@400;500&family=Jura:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --primary:#E21638; --primary-hover:#C40F2E; --signal:#FF3355; --ember:#78081A;
+  --ink:#141212; --stage:#1C1918; --haze:#2A2423; --rule:#3A3431;
+  --bone:#ECE6DC; --white:#FFFFFF; --ash:#968E86; --success:#7FD1A0;
+  --display:"Big Shoulders Display",sans-serif; --sans:"Instrument Sans",sans-serif;
+  --label:"Jura",sans-serif; --mono:"DM Mono",monospace;
+  --margin:64px; --gutter:24px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--ink)}
+body{color:var(--bone);font:400 1rem/1.6 var(--sans);-webkit-font-smoothing:antialiased;position:relative;overflow-x:hidden}
+/* film grain, fixed, non-animated */
+body::after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.05;z-index:50;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+a{color:inherit;text-decoration:none}
+.wrap{padding:0 var(--margin)}
+.label{font:500 .75rem/1.2 var(--label);letter-spacing:.32em;text-transform:uppercase;color:var(--ash)}
+.label-lg{font:500 1rem/1.2 var(--label);letter-spacing:.28em;text-transform:uppercase;color:var(--ash)}
+.mono{font:400 .8125rem/1.4 var(--mono);letter-spacing:.08em;font-variant-numeric:tabular-nums}
+.hollow{color:transparent;-webkit-text-stroke:1.5px var(--bone)}
+.display{font-family:var(--display);font-weight:800;text-transform:uppercase}
+
+/* nav */
+.nav{height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--rule)}
+.brand{font:800 1.6rem/1 var(--display);letter-spacing:.02em}
+.brand span{display:block;font:500 .55rem/1 var(--label);letter-spacing:.6em;color:var(--ash);margin-top:4px}
+.nav ul{display:flex;gap:40px;list-style:none}
+.nav ul a{font:700 .8125rem/1 var(--label);letter-spacing:.24em;text-transform:uppercase}
+.nav ul a:hover{color:var(--signal)}
+.nav .acct{display:flex;gap:28px;align-items:center}
+
+/* buttons + chips */
+.btn{display:inline-flex;align-items:center;height:56px;padding:0 32px;background:var(--primary);color:var(--white);
+  font:700 .8125rem/1 var(--label);letter-spacing:.24em;text-transform:uppercase;transition:background .3s ease-out}
+.btn:hover{background:var(--primary-hover)}
+.btn:focus-visible,.ghost:focus-visible{outline:2px solid var(--signal);outline-offset:3px}
+.chip{display:inline-block;background:var(--primary);color:var(--white);padding:6px 10px;font:700 .6875rem/1 var(--label);letter-spacing:.2em;text-transform:uppercase}
+.chip.out{background:var(--rule);color:var(--bone)}
+.ghost{font:800 3rem/.95 var(--display);text-transform:uppercase;border-bottom:2px solid var(--bone);display:inline-flex;align-items:center;gap:16px;transition:color .3s}
+.ghost svg{transition:transform .3s ease-out}
+.ghost:hover{color:var(--signal);border-color:var(--signal)}
+.ghost:hover svg{transform:translateX(8px)}
+.arrow{display:inline-block;vertical-align:middle}
+
+/* hero */
+.hero{position:relative;margin-top:40px}
+.light{position:relative;height:620px;overflow:hidden;
+  background:radial-gradient(ellipse 55% 75% at 40% 38%,var(--primary) 0%,#B8102E 45%,var(--ember) 100%)}
+.light svg.wave{position:absolute;inset:0;width:100%;height:100%}
+.ticks{position:absolute;right:40px;top:48px;display:flex;flex-direction:column;gap:22px}
+.ticks div{display:flex;align-items:center;gap:14px;font:400 .75rem var(--mono);color:rgba(255,255,255,.55)}
+.ticks i{display:block;height:2px;width:28px;background:rgba(255,255,255,.4)}
+.ticks .on{color:var(--white)} .ticks .on i{width:60px;background:var(--white)}
+.hero-copy{position:absolute;left:var(--margin);bottom:250px;display:flex;align-items:center;gap:18px}
+.hero-copy .label-lg{color:var(--white)}
+.hero h1{position:relative;margin:-150px 0 0 calc(var(--margin) - 8px);font-size:16rem;line-height:.82;letter-spacing:-.01em;z-index:2;display:flex;align-items:flex-end;gap:40px}
+.hero h1 .arrow{margin-bottom:40px}
+
+/* stat strip */
+.strip{display:grid;grid-template-columns:repeat(12,1fr);column-gap:var(--gutter);margin:128px 0 0}
+.stat .label{margin-bottom:10px}
+.stat b{display:block;font:800 2.5rem/1 var(--display);text-transform:uppercase;color:var(--white)}
+.stat b small{font:400 .75rem var(--mono);vertical-align:super;margin-left:2px}
+.s1{grid-column:1/4}.s2{grid-column:4/7}.s3{grid-column:7/10}
+.s4{grid-column:10/13;align-self:end;justify-self:end}
+
+/* what's on */
+.section{margin-top:192px}
+.whats{display:grid;grid-template-columns:repeat(12,1fr);column-gap:var(--gutter);align-items:start}
+.whats .head{grid-column:1/6;position:sticky;top:40px}
+.whats .head .label-lg{display:flex;align-items:center;gap:16px;margin-bottom:28px}
+.whats .head h2{font-size:10rem;line-height:.85}
+.whats .head p{max-width:32ch;color:var(--ash);margin-top:40px}
+.list{grid-column:7/13;border-top:1px solid var(--rule)}
+.row{display:grid;grid-template-columns:120px 1fr auto;gap:var(--gutter);padding:28px 0;border-bottom:1px solid var(--rule);align-items:baseline;transition:background .3s}
+.row:hover{background:var(--stage)}
+.row .mono{color:var(--ash)}
+.row h3{font:500 1.5rem/1.25 var(--sans);color:var(--bone)}
+.row .venue{font:400 .875rem/1.5 var(--sans);color:var(--ash);margin-top:4px}
+.row .price{text-align:right}
+.row .price .mono{display:block;color:var(--bone);margin-bottom:8px}
+.few{font:500 .75rem var(--label);letter-spacing:.2em;text-transform:uppercase;color:var(--signal)}
+.more{margin-top:56px}
+
+/* featured pair: asymmetric */
+.pair{align-items:start;display:grid;grid-template-columns:repeat(12,1fr);column-gap:var(--gutter);margin-top:192px}
+.card{position:relative;display:block}
+.card .img{position:relative;aspect-ratio:4/5;overflow:hidden;filter:grayscale(1) contrast(1.15);transition:filter .4s ease-out}
+.card:hover .img{filter:none}
+.card .img svg{width:100%;height:100%;display:block}
+.card .meta{padding:24px 0 0;background:var(--ink)}
+.card .meta h3{font:500 1.5rem/1.25 var(--sans);margin:10px 0 6px}
+.card .meta .mono{color:var(--ash)}
+.c1{grid-column:2/7}
+.c2{grid-column:8/13;margin-top:240px}
+.card .over{position:absolute;left:-40px;bottom:180px;font-size:7rem;line-height:.85;z-index:2}
+
+/* newsletter + footer */
+.foot{margin-top:192px;padding:128px var(--margin) 64px;border-top:1px solid var(--rule)}
+.foot .grid{display:grid;grid-template-columns:repeat(12,1fr);column-gap:var(--gutter)}
+.foot h4{font:500 .75rem/1.2 var(--label);letter-spacing:.32em;text-transform:uppercase;color:var(--bone);margin-bottom:20px}
+.foot ul{list-style:none;display:grid;gap:12px}
+.foot li a{font:500 .75rem/1.2 var(--label);letter-spacing:.2em;text-transform:uppercase;color:var(--ash)}
+.foot li a:hover{color:var(--signal)}
+.f1{grid-column:1/3}.f2{grid-column:3/5}.f3{grid-column:5/7}.f4{grid-column:9/13}
+.field{display:flex;margin-top:4px}
+.field input{flex:1;height:48px;background:var(--ink);border:1px solid var(--rule);border-right:0;color:var(--bone);padding:0 16px;font:400 .8125rem var(--mono);letter-spacing:.08em}
+.field input::placeholder{color:var(--ash)}
+.field input:focus{outline:none;background:var(--stage);border-color:var(--signal)}
+.field .btn{height:48px;padding:0 24px}
+.legal{display:flex;justify-content:space-between;margin-top:128px;padding-top:24px;border-top:1px solid var(--rule)}
+.legal .mono{color:var(--ash)}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="nav" aria-label="Main">
+    <a class="brand" href="#">HOLLOW HALL<span>LIVE · EVENTS · TICKETS</span></a>
+    <ul>
+      <li><a href="#">What's on</a></li>
+      <li><a href="#">Venues</a></li>
+      <li><a href="#">Artists</a></li>
+      <li><a href="#">Gift cards</a></li>
+    </ul>
+    <div class="acct">
+      <a class="label" href="#">Sign in</a>
+      <a class="label" href="#">Cart · <span class="mono">02</span></a>
+    </div>
+  </nav>
+</div>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="light">
+      <svg class="wave" viewBox="0 0 1792 620" preserveAspectRatio="none" aria-hidden="true" id="wave"></svg>
+      <div class="ticks" aria-hidden="true">
+        <div class="on"><i></i>01</div><div><i></i>02</div><div><i></i>03</div><div><i></i>04</div><div><i></i>05</div>
+      </div>
+      <div class="hero-copy">
+        <span class="label-lg">Featured · One night only /</span>
+        <span class="chip">Few tickets left</span>
+      </div>
+    </div>
+  </div>
+  <h1 class="display hollow">Night Shift
+    <svg class="arrow" width="150" height="24" viewBox="0 0 150 24" aria-hidden="true"><path d="M0 12H146M134 2l12 10-12 10" stroke="#ECE6DC" stroke-width="2" fill="none"/></svg>
+  </h1>
+</header>
+
+<main class="wrap">
+  <section class="strip" aria-label="Featured event facts">
+    <div class="stat s1"><div class="label">Date</div><b>Sat. Feb. 14</b></div>
+    <div class="stat s2"><div class="label">Doors</div><b>7:30<small>PM</small></b></div>
+    <div class="stat s3"><div class="label">Tickets from</div><b>₱1,850</b></div>
+    <div class="s4"><a class="btn" href="#">Book tickets</a></div>
+  </section>
+
+  <section class="section whats" aria-labelledby="whats">
+    <div class="head">
+      <div class="label-lg">What's on this month /</div>
+      <h2 id="whats" class="display hollow">This<br>Month</h2>
+      <p>Twelve nights across three rooms. Pick a date, pick your seats, and you're in.</p>
+    </div>
+    <div class="list">
+      <a class="row" href="#"><span class="mono">FEB 06<br>20:00</span><div><h3>Low Frequency Club</h3><div class="venue">Main Hall · Standing</div></div><div class="price"><span class="mono">₱1,200</span></div></a>
+      <a class="row" href="#"><span class="mono">FEB 09<br>19:30</span><div><h3>Velvet Static — Album Night</h3><div class="venue">The Basement · Seated</div></div><div class="price"><span class="mono">₱2,400</span><span class="few">Few left</span></div></a>
+      <a class="row" href="#"><span class="mono">FEB 14<br>19:30</span><div><h3>Night Shift</h3><div class="venue">Main Hall · Seated &amp; standing</div></div><div class="price"><span class="mono">₱1,850</span></div></a>
+      <a class="row" href="#"><span class="mono">FEB 20<br>21:00</span><div><h3>Hollow Sessions 04</h3><div class="venue">Studio Room · Standing</div></div><div class="price"><span class="chip out">Sold out</span></div></a>
+      <a class="row" href="#"><span class="mono">FEB 27<br>20:00</span><div><h3>Ember &amp; Wire</h3><div class="venue">Main Hall · Seated</div></div><div class="price"><span class="mono">₱3,100</span></div></a>
+      <div class="more"><a class="ghost" href="#">All events
+        <svg width="72" height="20" viewBox="0 0 72 20" aria-hidden="true"><path d="M0 10H68M58 1l10 9-10 9" stroke="currentColor" stroke-width="2" fill="none"/></svg></a></div>
+    </div>
+  </section>
+
+  <section class="pair" aria-label="Featured artists">
+    <a class="card c1" href="#">
+      <div class="img"><svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" id="ph1"></svg></div>
+      <div class="meta"><span class="label">Artist spotlight</span><h3>Velvet Static</h3><span class="mono">FEB 09 · THE BASEMENT</span></div>
+    </a>
+    <a class="card c2" href="#">
+      <span class="over display hollow">New<br>Dates</span>
+      <div class="img"><svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" id="ph2"></svg></div>
+      <div class="meta"><span class="label">Just announced</span><h3>Ember &amp; Wire — Two nights</h3><span class="mono">FEB 27–28 · MAIN HALL</span></div>
+    </a>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="grid">
+    <div class="f1"><h4>Visit</h4><ul><li><a href="#">Venues</a></li><li><a href="#">Getting here</a></li><li><a href="#">Accessibility</a></li></ul></div>
+    <div class="f2"><h4>Tickets</h4><ul><li><a href="#">My bookings</a></li><li><a href="#">Refunds</a></li><li><a href="#">Gift cards</a></li></ul></div>
+    <div class="f3"><h4>Company</h4><ul><li><a href="#">About</a></li><li><a href="#">Careers</a></li><li><a href="#">Contact</a></li></ul></div>
+    <div class="f4"><h4>Newsletter</h4>
+      <form class="field" onsubmit="return false"><input type="email" placeholder="EMAIL ADDRESS" aria-label="Email address"><button class="btn" type="submit">Join</button></form>
+    </div>
+  </div>
+  <div class="legal"><span class="mono">© 2026 HOLLOW HALL</span><span class="mono">N° 0322 / MOCKUP</span></div>
+</footer>
+
+<script>
+/* Hero: the canvas's decaying chord, 322 hairlines. */
+(function(){
+  const s=document.getElementById('wave'),W=1792,H=620,N=322,pad=96,mid=H*0.34;let d='';
+  for(let i=0;i<N;i++){const t=i/(N-1),x=pad+t*(W-2*pad-220);
+    const env=Math.exp(-3.1*t)*(1-Math.exp(-60*t));
+    const w=Math.abs(Math.sin(t*46)*.62+Math.sin(t*117+.6)*.38);
+    const a=Math.max(4,(0.04+0.96*env*(0.35+0.65*w))*H*0.24);
+    d+=`<line x1="${x}" y1="${mid-a}" x2="${x}" y2="${mid+a}" stroke="${i%23?'#12060A':'#F5EEE4'}" stroke-opacity="${i%23?.82:1}" stroke-width="1.4"/>`;}
+  d+=`<line x1="${pad-30}" y1="${mid}" x2="${W-pad-190}" y2="${mid}" stroke="#12060A" stroke-width="1"/>`;
+  s.innerHTML=d;
+  /* Placeholder imagery: abstract stage-light studies until real photos exist. */
+  const ph=(id,cx,cy,hue)=>{const el=document.getElementById(id);let g=`<defs><radialGradient id="${id}g" cx="${cx}" cy="${cy}" r=".75"><stop offset="0" stop-color="${hue}"/><stop offset="1" stop-color="#0c0a0a"/></radialGradient></defs><rect width="400" height="500" fill="url(#${id}g)"/>`;
+    for(let i=0;i<40;i++){const x=20+i*9.2;g+=`<line x1="${x}" y1="${500}" x2="${200+(x-200)*.15}" y2="0" stroke="#fff" stroke-opacity="${.03+.05*Math.sin(i*.7)**2}" stroke-width="1"/>`;}
+    el.innerHTML=g;};
+  ph('ph1','.35','.25','#E21638'); ph('ph2','.7','.3','#ECE6DC');
+})();
+</script>
+</body>
+</html>
