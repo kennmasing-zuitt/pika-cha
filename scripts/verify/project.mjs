@@ -748,7 +748,7 @@ const flows = {
         },
     },
     "admin-products": {
-        about: "Admin Products dashboard against the local server (list, ECA-15; add product, ECA-14; edit product, ECA-16): admin API makes two active products and one archived product; /admin (seed admin) lists exactly GET /products/all (active and inactive, same order and count), each row's name, description, USD price and Active/Inactive chip equal the API, table with NAME/DESCRIPTION/PRICE/STATUS at 1440, cards without a header at 390, Description column gone at 800, no sideways scroll, surface and chip colours are theme tokens; seeded shopper on /admin lands on / and the API answers 403; a 403 from the page's own GET /products/all sends the user to /; ADD PRODUCT opens the pop-up (dialog roles, labels, scrim, focus in, Esc and x close, focus back), an empty name, an empty description and a price of -1 each show an error and send no POST /products, a valid product is sent with the price as a JSON number and shows the green saved banner and the new row (name, description, USD price equal the API), price 0 is accepted, the server's 400 and 403 texts for what the client blocks; EDIT on a row opens the same pop-up titled EDIT PRODUCT with the fields equal to GET /products/:id, an empty name, an empty description, -1 and abc each show an error and send no PATCH, Cancel and Esc after typing change nothing and focus returns to that row's EDIT, a valid change sends one PATCH /products/<id>/update with the price as a JSON number, shows the saved banner and the new row (equal to the API, same document, no reload), price 0 is accepted, the server's PATCH answers (200/400/401/403/404 texts), Actions column at 1440 and cards with EDIT at 390 (44px hit area, no sideways scroll); light and dark.",
+        about: "Admin Products dashboard against the local server (list, ECA-15; add product, ECA-14; edit product, ECA-16; deactivate / activate, ECA-17): admin API makes two active products and one archived product; /admin (seed admin) lists exactly GET /products/all (active and inactive, same order and count), each row's name, description, USD price and Active/Inactive chip equal the API, table with NAME/DESCRIPTION/PRICE/STATUS at 1440, cards without a header at 390, Description column gone at 800, no sideways scroll, surface and chip colours are theme tokens; seeded shopper on /admin lands on / and the API answers 403; a 403 from the page's own GET /products/all sends the user to /; ADD PRODUCT opens the pop-up (dialog roles, labels, scrim, focus in, Esc and x close, focus back), an empty name, an empty description and a price of -1 each show an error and send no POST /products, a valid product is sent with the price as a JSON number and shows the green saved banner and the new row (name, description, USD price equal the API), price 0 is accepted, the server's 400 and 403 texts for what the client blocks; EDIT on a row opens the same pop-up titled EDIT PRODUCT with the fields equal to GET /products/:id, an empty name, an empty description, -1 and abc each show an error and send no PATCH, Cancel and Esc after typing change nothing and focus returns to that row's EDIT, a valid change sends one PATCH /products/<id>/update with the price as a JSON number, shows the saved banner and the new row (equal to the API, same document, no reload), price 0 is accepted, the server's PATCH answers (200/400/401/403/404 texts), Actions column at 1440 and cards with EDIT at 390 (44px hit area, no sideways scroll); the row switch (role=switch, aria-checked, named Deactivate <name> / Activate <name>, 44x44, track and knob colours are tokens, Tab focus rim, Space and Enter) sits right of EDIT at 1440 and on the price line at 390; a click sends one PATCH /products/<id>/archive (200), the chip turns Inactive with the green hidden banner, no reload and no second GET /products/all, the API says isActive false, GET /products/active (admin and no token) and / lose the product; a click sends PATCH .../activate (200), the chip turns Active, the API, GET /products/active and / have it again with the same values; the server's archive/activate answers (200 first and repeated, 401, 403, 404 { error } vs { message }, 500 for a malformed id); a 403 from the switch sends the user to /; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -962,6 +962,87 @@ const flows = {
                     detail: `${badId.status} / ${noProduct.status} / ${patchShopper.status} / ${patchNoToken.status}; price still ${probeAfter.price}`,
                 });
 
+                // ECA-17: the server's answers for PATCH /products/:productId/archive and /activate.
+                const q17 = (await make("Q", 7)).product;
+                const toggleCall = (action, id, token = admin.token) =>
+                    call("PATCH", `/products/${id}/${action}`, token);
+                const arch1 = await toggleCall("archive", q17._id);
+                const arch1Body = await json(arch1);
+                const arch2 = await toggleCall("archive", q17._id);
+                const arch2Body = await json(arch2);
+                const q17All = (await json(await call("GET", "/products/all", admin.token))).find(
+                    (x) => x._id === q17._id,
+                );
+                checks.push({
+                    check: "API: PATCH /products/<id>/archive is 200 { success: true, message: Product archived successfully }; a second archive is 200 { message: Product already archived, archivedProduct } with no success; /products/all says isActive false",
+                    ok:
+                        arch1.status === 200 &&
+                        arch1Body.success === true &&
+                        arch1Body.message === "Product archived successfully" &&
+                        arch2.status === 200 &&
+                        arch2Body.message === "Product already archived" &&
+                        arch2Body.success === undefined &&
+                        arch2Body.archivedProduct?._id === q17._id &&
+                        q17All?.isActive === false,
+                    detail: `${arch1.status} ${JSON.stringify(arch1Body)}; ${arch2.status} ${arch2Body.message}`,
+                });
+                const act1 = await toggleCall("activate", q17._id);
+                const act1Body = await json(act1);
+                const act2 = await toggleCall("activate", q17._id);
+                const act2Body = await json(act2);
+                const q17Now = await json(await call("GET", `/products/${q17._id}`));
+                checks.push({
+                    check: "API: PATCH /products/<id>/activate is 200 { success: true, message: Product activated successfully }; a second activate is 200 { message: Product already active, activateProduct } with no success; the product is isActive true again",
+                    ok:
+                        act1.status === 200 &&
+                        act1Body.success === true &&
+                        act1Body.message === "Product activated successfully" &&
+                        act2.status === 200 &&
+                        act2Body.message === "Product already active" &&
+                        act2Body.success === undefined &&
+                        act2Body.activateProduct?._id === q17._id &&
+                        q17Now.isActive === true,
+                    detail: `${act1.status} ${JSON.stringify(act1Body)}; ${act2.status} ${act2Body.message}`,
+                });
+                const none = "000000000000000000000000";
+                const archBad = await toggleCall("archive", "abc");
+                const actBad = await toggleCall("activate", "abc");
+                const archNone = await toggleCall("archive", none);
+                const archNoneBody = await json(archNone);
+                const actNone = await toggleCall("activate", none);
+                const actNoneBody = await json(actNone);
+                checks.push({
+                    check: "API: a malformed id is 500 { error: { message: Cast to ObjectId failed… } } on both (these two routes do not validate the id; the page never sends one); an unknown id is 404 { error: Product not found } on archive and 404 { message: Product not found } on activate",
+                    ok:
+                        archBad.status === 500 &&
+                        /Cast to ObjectId/.test((await json(archBad)).error?.message ?? "") &&
+                        actBad.status === 500 &&
+                        /Cast to ObjectId/.test((await json(actBad)).error?.message ?? "") &&
+                        archNone.status === 404 &&
+                        archNoneBody.error === "Product not found" &&
+                        actNone.status === 404 &&
+                        actNoneBody.message === "Product not found" &&
+                        actNoneBody.error === undefined,
+                    detail: `${archBad.status}/${actBad.status}; archive ${archNone.status} ${JSON.stringify(archNoneBody)}; activate ${actNone.status} ${JSON.stringify(actNoneBody)}`,
+                });
+                const noTokenToggle = [
+                    await toggleCall("archive", q17._id, null),
+                    await toggleCall("activate", q17._id, null),
+                ];
+                const shopperToggle = [
+                    await toggleCall("archive", q17._id, shopper.token),
+                    await toggleCall("activate", q17._id, shopper.token),
+                ];
+                const q17After = await json(await call("GET", `/products/${q17._id}`));
+                checks.push({
+                    check: "API: archive and activate are 401 without a token and 403 for the seed shopper; neither changed the product",
+                    ok:
+                        noTokenToggle.every((r) => r.status === 401) &&
+                        shopperToggle.every((r) => r.status === 403) &&
+                        q17After.isActive === true,
+                    detail: `${noTokenToggle.map((r) => r.status)} / ${shopperToggle.map((r) => r.status)}; isActive ${q17After.isActive}`,
+                });
+
                 for (const theme of ["light", "dark"]) {
                     const check = (name, ok, detail) =>
                         checks.push({ check: `${theme}: ${name}`, ok, detail });
@@ -1042,7 +1123,7 @@ const flows = {
                             tableBg: getComputedStyle(table).backgroundColor,
                             tableRadius: getComputedStyle(table).borderTopLeftRadius,
                             roles: [table.getAttribute("role"), table.querySelector("tbody tr").getAttribute("role"), table.querySelector("tbody td").getAttribute("role")],
-                            controls: [...document.querySelectorAll("main button, main a, main input")].map((el) => el.textContent.trim()),
+                            controls: [...document.querySelectorAll("main button, main a, main input")].map((el) => el.getAttribute("role") === "switch" ? "switch" : el.textContent.trim()),
                         };
                     })()`);
                     check("h1 is Products", layout.h1 === "Products", layout.h1);
@@ -1052,10 +1133,14 @@ const flows = {
                         layout.roles.join("/"),
                     );
                     check(
-                        "controls in the list view: ADD PRODUCT, then one EDIT per row (the switch is ECA-17)",
-                        layout.controls.length === rows.length + 1 &&
+                        "controls in the list view: ADD PRODUCT, then EDIT and the switch per row",
+                        layout.controls.length === 2 * rows.length + 1 &&
                             /^add product$/i.test(layout.controls[0]) &&
-                            layout.controls.slice(1).every((x) => /^edit$/i.test(x)),
+                            layout.controls
+                                .slice(1)
+                                .every((x, i) =>
+                                    i % 2 === 0 ? /^edit$/i.test(x) : x === "switch",
+                                ),
                         `${layout.controls.length} controls for ${rows.length} rows`,
                     );
                     if (width >= 768) {
@@ -1808,9 +1893,9 @@ const flows = {
                         );
                     } else {
                         check(
-                            "card: EDIT is at the bottom right, level with the price, inside the card",
+                            "card: EDIT is at the bottom right (left of the 48px switch), level with the price, inside the card",
                             lay.btn[1] <= lay.row[1] &&
-                                lay.row[1] - lay.btn[1] <= 24 &&
+                                lay.row[1] - lay.btn[1] <= 24 + 56 &&
                                 lay.btn[3] <= lay.row[3] &&
                                 lay.row[3] - lay.btn[3] <= 24 &&
                                 Math.abs(lay.btnMid - lay.priceMid) <= 24,
@@ -1848,6 +1933,399 @@ const flows = {
                         page.consoleErrors.length === errorsBefore,
                         page.consoleErrors.slice(errorsBefore, errorsBefore + 3).join(" | ") ||
                             "none",
+                    );
+
+                    // ECA-17: the row switch deactivates and activates a product; the catalog follows.
+                    const PRIMARY = { light: "#345c36", dark: "#8cc04a" }[theme];
+                    const name17 = a.product.name;
+                    const errors17 = page.consoleErrors.length;
+                    const toggleReqs = () =>
+                        net.requests.filter(
+                            (r) =>
+                                r.method === "PATCH" &&
+                                /\/products\/[^/]+\/(archive|activate)$/.test(r.url),
+                        );
+                    const toggleResps = () =>
+                        net.responses.filter(
+                            (r) =>
+                                r.type !== "Preflight" &&
+                                /\/products\/[^/]+\/(archive|activate)$/.test(r.url),
+                        );
+                    const switchFacts = (name) =>
+                        page.run(`(() => {
+                            const row = ${rowFor(name)};
+                            if (!row) return null;
+                            const sw = row.querySelector("[role=switch]");
+                            const edit = row.querySelector(".cm-admin-edit");
+                            const track = sw.querySelector(".cm-switch-track");
+                            const knob = sw.querySelector(".cm-switch-knob");
+                            const rr = row.getBoundingClientRect();
+                            const s = sw.getBoundingClientRect();
+                            const e = edit.getBoundingClientRect();
+                            const p = row.querySelector(".cm-admin-price").getBoundingClientRect();
+                            const t = track.getBoundingClientRect();
+                            const k = knob.getBoundingClientRect();
+                            const th = [...document.querySelectorAll(".cm-admin-table thead th")].find((x) => x.textContent.trim().toUpperCase() === "ACTIONS");
+                            return {
+                                tag: sw.tagName, type: sw.getAttribute("type"), role: sw.getAttribute("role"),
+                                checked: sw.getAttribute("aria-checked"), label: sw.getAttribute("aria-label"),
+                                disabled: sw.getAttribute("aria-disabled"),
+                                chip: row.querySelector(".cm-chip").textContent.trim(),
+                                w: Math.round(s.width), h: Math.round(s.height),
+                                trackW: Math.round(t.width), trackH: Math.round(t.height),
+                                trackBg: getComputedStyle(track).backgroundColor,
+                                knobBg: getComputedStyle(knob).backgroundColor,
+                                knobLeft: Math.round(k.left - t.left),
+                                sw: [s.left, s.right, s.top, s.bottom].map(Math.round),
+                                editRight: Math.round(e.right),
+                                row: [rr.left, rr.right, rr.top, rr.bottom].map(Math.round),
+                                swMid: Math.round(s.top + s.height / 2),
+                                editMid: Math.round(e.top + e.height / 2),
+                                priceMid: Math.round(p.top + p.height / 2),
+                                thRight: th && getComputedStyle(th).display !== "none" ? Math.round(th.getBoundingClientRect().right) : null,
+                                scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                            };
+                        })()`);
+                    const waitChip = async (name, chip) => {
+                        await page.until(
+                            `(${rowFor(name)})?.querySelector(".cm-chip").textContent.trim() === ${q(chip)}`,
+                            `the ${name} row to show ${chip}`,
+                            10000,
+                        );
+                        await sleep(450);
+                    };
+                    const clickSwitch = (name) =>
+                        page.run(`(${rowFor(name)}).querySelector("[role=switch]").click()`);
+                    const KEYS = {
+                        Tab: { key: "Tab", code: "Tab", vk: 9 },
+                        Space: { key: " ", code: "Space", vk: 32, text: " " },
+                        Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" },
+                    };
+                    const press = async (k) => {
+                        const m = KEYS[k];
+                        await page.send("Input.dispatchKeyEvent", {
+                            type: m.text ? "keyDown" : "rawKeyDown",
+                            key: m.key,
+                            code: m.code,
+                            windowsVirtualKeyCode: m.vk,
+                            ...(m.text ? { text: m.text } : {}),
+                        });
+                        await page.send("Input.dispatchKeyEvent", {
+                            type: "keyUp",
+                            key: m.key,
+                            code: m.code,
+                            windowsVirtualKeyCode: m.vk,
+                        });
+                    };
+                    const catalogNames = async () => {
+                        await page.navigate(at("/"));
+                        await page.waitFor("main .cm-product-name", 15000);
+                        await settle(page);
+                        return page.run(
+                            `[...document.querySelectorAll("main .cm-product-name")].map((el) => el.textContent.trim())`,
+                        );
+                    };
+                    const activeApi = async () => {
+                        const res = await call("GET", "/products/active");
+                        return { status: res.status, list: await json(res) };
+                    };
+
+                    await open("/admin", ".cm-admin-table");
+                    await page.waitFor(".cm-admin-table tbody tr", 15000);
+                    await page.run(`window.__eca17 = "same document"`);
+                    const reqs0 = toggleReqs().length;
+                    const lists0 = listCalls();
+
+                    // AC5: the switch on an active row.
+                    let sf = await switchFacts(name17);
+                    check(
+                        `row switch: a <button type=button role=switch aria-checked=true> named "Deactivate ${name17}", chip Active`,
+                        sf.tag === "BUTTON" &&
+                            sf.type === "button" &&
+                            sf.role === "switch" &&
+                            sf.checked === "true" &&
+                            sf.label === `Deactivate ${name17}` &&
+                            sf.chip === "Active",
+                        JSON.stringify({
+                            role: sf.role,
+                            checked: sf.checked,
+                            label: sf.label,
+                            chip: sf.chip,
+                        }),
+                    );
+                    check(
+                        "switch hit area is at least 44x44; the track is 48x28; no sideways scroll",
+                        sf.w >= 44 &&
+                            sf.h >= 44 &&
+                            sf.trackW === 48 &&
+                            sf.trackH === 28 &&
+                            sf.scroll <= 0,
+                        `hit ${sf.w}x${sf.h}, track ${sf.trackW}x${sf.trackH}, scroll ${sf.scroll}`,
+                    );
+                    check(
+                        `switch on: track is --primary ${PRIMARY}, knob is --surface ${want.surface} at the right end`,
+                        sf.trackBg === rgb(PRIMARY) &&
+                            sf.knobBg === rgb(want.surface) &&
+                            sf.knobLeft === 24,
+                        `${sf.trackBg}, ${sf.knobBg}, knob at ${sf.knobLeft}`,
+                    );
+                    if (width >= 768) {
+                        check(
+                            "1440: the switch is in the ACTIONS column, right of EDIT on the same line, inside the row",
+                            sf.thRight !== null &&
+                                sf.sw[0] >= sf.editRight - 1 &&
+                                Math.abs(sf.swMid - sf.editMid) <= 4 &&
+                                sf.sw[1] <= sf.thRight + 24 &&
+                                sf.sw[1] <= sf.row[1] &&
+                                sf.sw[2] >= sf.row[2] &&
+                                sf.sw[3] <= sf.row[3],
+                            JSON.stringify({
+                                sw: sf.sw,
+                                editRight: sf.editRight,
+                                thRight: sf.thRight,
+                                row: sf.row,
+                            }),
+                        );
+                    } else {
+                        check(
+                            "390: the switch is inside the card, right of EDIT, bottom right and level with the price",
+                            sf.sw[0] >= sf.editRight - 1 &&
+                                sf.sw[1] <= sf.row[1] &&
+                                sf.row[1] - sf.sw[1] <= 24 &&
+                                sf.sw[3] <= sf.row[3] &&
+                                sf.row[3] - sf.sw[3] <= 24 &&
+                                Math.abs(sf.swMid - sf.priceMid) <= 24,
+                            JSON.stringify({
+                                sw: sf.sw,
+                                editRight: sf.editRight,
+                                row: sf.row,
+                                swMid: sf.swMid,
+                                priceMid: sf.priceMid,
+                            }),
+                        );
+                    }
+
+                    // AC5: the keyboard reaches the switch after EDIT and the focus rim shows.
+                    await page.run(`(${rowFor(name17)}).querySelector(".cm-admin-edit").focus()`);
+                    await press("Tab");
+                    await sleep(150);
+                    const focus17 = await page.run(`(() => {
+                        const el = document.activeElement;
+                        return {
+                            label: el?.getAttribute("aria-label") ?? null,
+                            role: el?.getAttribute("role") ?? null,
+                            shadow: getComputedStyle(el).boxShadow,
+                            visible: el.matches(":focus-visible"),
+                        };
+                    })()`);
+                    check(
+                        "Tab from EDIT lands on the switch, :focus-visible matches and the paper-cut rim (--primary box-shadow) shows",
+                        focus17.label === `Deactivate ${name17}` &&
+                            focus17.role === "switch" &&
+                            focus17.visible &&
+                            focus17.shadow !== "none" &&
+                            focus17.shadow.includes(rgb(PRIMARY)),
+                        JSON.stringify(focus17),
+                    );
+                    await page.run(`document.activeElement.blur()`);
+
+                    // Baseline: the catalog API has the product.
+                    const before17 = await activeApi();
+                    check(
+                        "before: GET /products/active is 200 and lists the product",
+                        before17.status === 200 &&
+                            before17.list.some((x) => x._id === a.product._id),
+                        `${before17.status}, ${before17.list.length} products`,
+                    );
+
+                    // AC1/AC6: deactivate with a real click.
+                    await clickSwitch(name17);
+                    await waitChip(name17, "Inactive");
+                    const off = await switchFacts(name17);
+                    const offResp = toggleResps().slice(-1)[0];
+                    check(
+                        "deactivate: one browser PATCH /products/<id>/archive answered 200",
+                        toggleReqs().length === reqs0 + 1 &&
+                            toggleReqs().slice(-1)[0].url ===
+                                `${base}/products/${a.product._id}/archive` &&
+                            offResp?.status === 200,
+                        `${toggleReqs().length - reqs0} PATCH, ${toggleReqs().slice(-1)[0]?.url.replace(base, "")} -> ${offResp?.status}`,
+                    );
+                    const sameOff = await page.run(`window.__eca17 === "same document"`);
+                    check(
+                        `chip Inactive, switch aria-checked=false named "Activate ${name17}", no reload, no second GET /products/all`,
+                        off.chip === "Inactive" &&
+                            off.checked === "false" &&
+                            off.label === `Activate ${name17}` &&
+                            sameOff &&
+                            listCalls() === lists0,
+                        JSON.stringify({
+                            chip: off.chip,
+                            checked: off.checked,
+                            label: off.label,
+                            sameOff,
+                            listCalls: listCalls() - lists0,
+                        }),
+                    );
+                    check(
+                        `switch off: track is --border ${want.border}, knob --surface at the left end; chip is the outlined Inactive chip`,
+                        off.trackBg === rgb(want.border) &&
+                            off.knobBg === rgb(want.surface) &&
+                            off.knobLeft === 4 &&
+                            off.w >= 44 &&
+                            off.h >= 44,
+                        `${off.trackBg}, ${off.knobBg}, knob at ${off.knobLeft}`,
+                    );
+                    const hidden17 = await page.run(`(() => {
+                        const el = document.querySelector(".cm-saved");
+                        return el ? { text: el.textContent.trim(), role: el.getAttribute("role") } : null;
+                    })()`);
+                    check(
+                        "the green banner under the title says the product is hidden from the shop (TODO(ECA-17): Kenneth confirms the wording)",
+                        hidden17?.text ===
+                            `${name17} is hidden from the shop. Turn it back on any time.` &&
+                            hidden17.role === "status",
+                        JSON.stringify(hidden17),
+                    );
+                    screenshots.push(
+                        await shot(`admin-deactivated-${theme}-${width}`, { full: true }),
+                    );
+
+                    // AC1/AC2: the API agrees and the catalog no longer has it.
+                    const allOff = (
+                        await json(await call("GET", "/products/all", admin.token))
+                    ).find((x) => x._id === a.product._id);
+                    const activeOff = await activeApi();
+                    const activeOffGuest = await (async () => {
+                        const res = await fetch(`${base}/products/active`);
+                        return { status: res.status, list: await res.json() };
+                    })();
+                    check(
+                        "API: /products/all says isActive false; GET /products/active is 200 without the product (admin token and no token)",
+                        allOff?.isActive === false &&
+                            activeOff.status === 200 &&
+                            !activeOff.list.some((x) => x._id === a.product._id) &&
+                            activeOffGuest.status === 200 &&
+                            !activeOffGuest.list.some((x) => x._id === a.product._id),
+                        `isActive ${allOff?.isActive}; active ${activeOff.status}/${activeOff.list.length}, guest ${activeOffGuest.status}/${activeOffGuest.list.length}`,
+                    );
+                    const shopOff = await catalogNames();
+                    check(
+                        "browser: / (catalog) does not list the product",
+                        !shopOff.includes(name17) && shopOff.includes(b.product.name),
+                        `${shopOff.length} cards`,
+                    );
+
+                    // AC3/AC6: activate again with a real click (the page reloaded on navigate, so state comes from the server).
+                    await open("/admin", ".cm-admin-table");
+                    await page.waitFor(".cm-admin-table tbody tr", 15000);
+                    await page.run(`window.__eca17 = "same document"`);
+                    const reqs1 = toggleReqs().length;
+                    const lists1 = listCalls();
+                    const reloaded = await switchFacts(name17);
+                    check(
+                        "after a reload the row is still Inactive with the switch off (the server kept it)",
+                        reloaded.chip === "Inactive" &&
+                            reloaded.checked === "false" &&
+                            reloaded.label === `Activate ${name17}`,
+                        JSON.stringify({ chip: reloaded.chip, checked: reloaded.checked }),
+                    );
+                    await clickSwitch(name17);
+                    await waitChip(name17, "Active");
+                    const on = await switchFacts(name17);
+                    const onResp = toggleResps().slice(-1)[0];
+                    check(
+                        "activate: one browser PATCH /products/<id>/activate answered 200",
+                        toggleReqs().length === reqs1 + 1 &&
+                            toggleReqs().slice(-1)[0].url ===
+                                `${base}/products/${a.product._id}/activate` &&
+                            onResp?.status === 200,
+                        `${toggleReqs().length - reqs1} PATCH, ${toggleReqs().slice(-1)[0]?.url.replace(base, "")} -> ${onResp?.status}`,
+                    );
+                    const banner1 = await page.run(`!!document.querySelector(".cm-saved")`);
+                    check(
+                        `chip Active, switch aria-checked=true named "Deactivate ${name17}", track --primary, no reload, no second GET /products/all, no banner`,
+                        on.chip === "Active" &&
+                            on.checked === "true" &&
+                            on.label === `Deactivate ${name17}` &&
+                            on.trackBg === rgb(PRIMARY) &&
+                            (await page.run(`window.__eca17 === "same document"`)) &&
+                            listCalls() === lists1 &&
+                            !banner1,
+                        JSON.stringify({
+                            chip: on.chip,
+                            checked: on.checked,
+                            listCalls: listCalls() - lists1,
+                            banner: banner1,
+                        }),
+                    );
+                    const activeOn = await activeApi();
+                    const back = activeOn.list.find((x) => x._id === a.product._id);
+                    const allOn = (
+                        await json(await call("GET", "/products/all", admin.token))
+                    ).find((x) => x._id === a.product._id);
+                    check(
+                        "API: GET /products/active has the product again with the same name, description and price; /products/all says isActive true",
+                        activeOn.status === 200 &&
+                            back?.name === a.product.name &&
+                            back?.description === a.product.description &&
+                            back?.price === a.product.price &&
+                            allOn?.isActive === true,
+                        `active ${activeOn.status}, price ${back?.price}, isActive ${allOn?.isActive}`,
+                    );
+
+                    // AC5: Space and Enter work on the focused switch (native button).
+                    await page.run(`(${rowFor(name17)}).querySelector("[role=switch]").focus()`);
+                    const reqs2 = toggleReqs().length;
+                    await press("Space");
+                    await waitChip(name17, "Inactive");
+                    await page.run(`(${rowFor(name17)}).querySelector("[role=switch]").focus()`);
+                    await press("Enter");
+                    await waitChip(name17, "Active");
+                    const keyed = toggleReqs().slice(reqs2);
+                    check(
+                        "keyboard: Space on the focused switch deactivates (PATCH /archive), Enter activates (PATCH /activate)",
+                        keyed.length === 2 &&
+                            keyed[0].url.endsWith(`/${a.product._id}/archive`) &&
+                            keyed[1].url.endsWith(`/${a.product._id}/activate`),
+                        keyed.map((r) => r.url.split("/").slice(-1)[0]).join(" then "),
+                    );
+                    const shopOn = await catalogNames();
+                    check(
+                        "browser: / (catalog) lists the product again",
+                        shopOn.includes(name17),
+                        `${shopOn.length} cards`,
+                    );
+
+                    // AC6: a 403 from the toggle (token swapped to the shopper's) sends the user to / and changes nothing.
+                    await open("/admin", ".cm-admin-table");
+                    await page.waitFor(".cm-admin-table tbody tr", 15000);
+                    const reqs3 = toggleReqs().length;
+                    await page.run(`localStorage.setItem("token", ${q(shopper.token)})`);
+                    await clickSwitch(name17);
+                    await page
+                        .until(
+                            `location.pathname === "/" && !document.querySelector(".cm-admin")`,
+                            "the 403 to send the user to /",
+                            10000,
+                        )
+                        .catch(() => {});
+                    await sleep(300);
+                    const denied17 = toggleResps().slice(reqs3).slice(-1)[0];
+                    const stayed = await json(await call("GET", `/products/${a.product._id}`));
+                    check(
+                        "403 on the switch: the server answers 403, the user lands on /, the product is unchanged",
+                        toggleReqs().length === reqs3 + 1 &&
+                            denied17?.status === 403 &&
+                            (await page.run(`location.pathname`)) === "/" &&
+                            stayed.isActive === true,
+                        `${denied17?.status ?? "no call seen"}, isActive ${stayed.isActive}`,
+                    );
+                    await page.run(`localStorage.setItem("token", ${q(admin.token)})`);
+                    check(
+                        "no console errors through the switch flow",
+                        page.consoleErrors.length === errors17,
+                        page.consoleErrors.slice(errors17, errors17 + 3).join(" | ") || "none",
                     );
                 }
 

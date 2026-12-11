@@ -4,10 +4,16 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../../api.js";
 import { fakeAdapter, pendingAdapter } from "../../mocks/http.js";
 import {
+    activateNotFound404,
+    activated200,
     allProducts,
+    alreadyArchived200,
+    archived200,
     createdProduct201,
     forbidden403,
+    castError500,
     nameRequired400,
+    notFoundError,
     serverError,
     updated200,
 } from "../../mocks/products.js";
@@ -336,6 +342,167 @@ describe("AdminPage", () => {
             await wrapper.find(".btn-primary").trigger("click");
             expect(wrapper.find("#product-form-title").text()).toBe("Add product");
             expect(wrapper.find("#product-name").element.value).toBe("");
+        });
+    });
+
+    describe("deactivate / activate", () => {
+        const active = allProducts[0];
+        const inactive = allProducts[2];
+        const archiveRoute = `PATCH /products/${active._id}/archive`;
+        const activateRoute = `PATCH /products/${inactive._id}/activate`;
+
+        function serveToggle(routes) {
+            const calls = [];
+            api.defaults.adapter = fakeAdapter(
+                { "GET /products/all": { status: 200, data: allProducts }, ...routes },
+                calls,
+            );
+            return calls;
+        }
+        const switchOf = (wrapper, i) => wrapper.findAll("[role=switch]")[i];
+        const chipOf = (wrapper, i) => wrapper.findAll(".cm-chip")[i].text();
+        const click = async (wrapper, i) => {
+            await switchOf(wrapper, i).trigger("click");
+            await flushPromises();
+        };
+        const ready = async () => {
+            const mounted = await mountAdmin();
+            await flushPromises();
+            return mounted;
+        };
+
+        it("deactivate: one PATCH to /archive, chip Inactive, switch Activate, no list reload", async () => {
+            const calls = serveToggle({ [archiveRoute]: { status: 200, data: archived200 } });
+            const { wrapper } = await ready();
+            await click(wrapper, 0);
+            expect(calls).toEqual(["GET /products/all", archiveRoute]);
+            expect(chipOf(wrapper, 0)).toBe("Inactive");
+            expect(switchOf(wrapper, 0).attributes("aria-checked")).toBe("false");
+            expect(switchOf(wrapper, 0).attributes("aria-label")).toBe(`Activate ${active.name}`);
+            // The other rows do not change.
+            expect(chipOf(wrapper, 1)).toBe("Active");
+            expect(wrapper.find("[role=alert]").exists()).toBe(false);
+        });
+
+        it("activate: one PATCH to /activate, chip Active, switch Deactivate", async () => {
+            const calls = serveToggle({ [activateRoute]: { status: 200, data: activated200 } });
+            const { wrapper } = await ready();
+            await click(wrapper, 2);
+            expect(calls).toEqual(["GET /products/all", activateRoute]);
+            expect(chipOf(wrapper, 2)).toBe("Active");
+            expect(switchOf(wrapper, 2).attributes("aria-checked")).toBe("true");
+            expect(switchOf(wrapper, 2).attributes("aria-label")).toBe(
+                `Deactivate ${inactive.name}`,
+            );
+        });
+
+        it("a 200 'already archived' still ends Inactive", async () => {
+            serveToggle({ [archiveRoute]: { status: 200, data: alreadyArchived200 } });
+            const { wrapper } = await ready();
+            await click(wrapper, 0);
+            expect(chipOf(wrapper, 0)).toBe("Inactive");
+            expect(switchOf(wrapper, 0).attributes("aria-checked")).toBe("false");
+        });
+
+        it("deactivate and back leaves the row as the server had it", async () => {
+            serveToggle({
+                [archiveRoute]: { status: 200, data: archived200 },
+                [`PATCH /products/${active._id}/activate`]: { status: 200, data: activated200 },
+            });
+            const { wrapper } = await ready();
+            await click(wrapper, 0);
+            await click(wrapper, 0);
+            expect(chipOf(wrapper, 0)).toBe("Active");
+            expect(switchOf(wrapper, 0).attributes("aria-checked")).toBe("true");
+        });
+
+        it.each([
+            ["archive 404 { error }", 0, archiveRoute, 404, notFoundError, "Product not found"],
+            [
+                "archive 500 (malformed id)",
+                0,
+                archiveRoute,
+                500,
+                castError500,
+                castError500.error.message,
+            ],
+            ["archive 500", 0, archiveRoute, 500, serverError, "Internal Server Error"],
+            [
+                "activate 404 { message }",
+                2,
+                activateRoute,
+                404,
+                activateNotFound404,
+                "Product not found",
+            ],
+        ])(
+            "%s shows the server text and leaves the row alone",
+            async (_n, i, route, status, data, text) => {
+                serveToggle({ [route]: { status, data } });
+                const { wrapper, router } = await ready();
+                const before = [
+                    chipOf(wrapper, i),
+                    switchOf(wrapper, i).attributes("aria-checked"),
+                ];
+                await click(wrapper, i);
+                expect(wrapper.find(".cm-error[role=alert]").text()).toBe(text);
+                expect([
+                    chipOf(wrapper, i),
+                    switchOf(wrapper, i).attributes("aria-checked"),
+                ]).toEqual(before);
+                expect(wrapper.find("[role=status]").exists()).toBe(false);
+                expect(router.currentRoute.value.name).toBe("Admin");
+            },
+        );
+
+        it("a 403 sends the user to Home", async () => {
+            serveToggle({ [archiveRoute]: { status: 403, data: forbidden403 } });
+            const { wrapper, router } = await ready();
+            await click(wrapper, 0);
+            expect(router.currentRoute.value.name).toBe("Home");
+            expect(wrapper.find("[role=alert]").exists()).toBe(false);
+        });
+
+        it("a second click while the request is pending sends one request", async () => {
+            const calls = [];
+            const inner = fakeAdapter(
+                { "GET /products/all": { status: 200, data: allProducts } },
+                calls,
+            );
+            api.defaults.adapter = (config) => {
+                if (config.method === "patch") {
+                    calls.push(`PATCH ${config.url}`);
+                    return new Promise(() => {});
+                }
+                return inner(config);
+            };
+            const { wrapper } = await ready();
+            await switchOf(wrapper, 0).trigger("click");
+            expect(switchOf(wrapper, 0).attributes("aria-disabled")).toBe("true");
+            await switchOf(wrapper, 0).trigger("click");
+            await switchOf(wrapper, 0).trigger("click");
+            expect(calls.filter((c) => c.startsWith("PATCH"))).toEqual([
+                `PATCH /products/${active._id}/archive`,
+            ]);
+        });
+
+        it("the hidden banner shows on deactivate only and clears on the next action", async () => {
+            serveToggle({
+                [archiveRoute]: { status: 200, data: archived200 },
+                [`PATCH /products/${active._id}/activate`]: { status: 200, data: activated200 },
+            });
+            const { wrapper } = await ready();
+            expect(wrapper.find("[role=status]").exists()).toBe(false);
+            await click(wrapper, 0);
+            expect(wrapper.find("[role=status]").text()).toBe(
+                `${active.name} is hidden from the shop. Turn it back on any time.`,
+            );
+            await click(wrapper, 0);
+            expect(wrapper.find("[role=status]").exists()).toBe(false);
+            await click(wrapper, 0);
+            expect(wrapper.find("[role=status]").exists()).toBe(true);
+            await wrapper.find(".btn-primary").trigger("click");
+            expect(wrapper.find("[role=status]").exists()).toBe(false);
         });
     });
 });

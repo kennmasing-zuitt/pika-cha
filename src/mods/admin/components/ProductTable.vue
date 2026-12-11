@@ -1,9 +1,14 @@
 <script setup>
     import { formatPrice } from "../../../lib/money.js";
+    import ProductSwitch from "./ProductSwitch.vue";
     import StatusChip from "./StatusChip.vue";
 
-    defineProps({ products: { type: Array, required: true } });
-    defineEmits(["edit"]);
+    defineProps({
+        products: { type: Array, required: true },
+        // _id of the row whose activate/deactivate request is in flight.
+        busyId: { type: String, default: "" },
+    });
+    defineEmits(["edit", "toggle"]);
 </script>
 
 <template>
@@ -39,6 +44,11 @@
                     >
                         Edit
                     </button>
+                    <ProductSwitch
+                        :product="product"
+                        :busy="busyId === product._id"
+                        @toggle="$emit('toggle', $event)"
+                    />
                 </td>
             </tr>
         </tbody>

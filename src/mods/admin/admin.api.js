@@ -23,3 +23,21 @@ export async function updateProduct(id, { name, description, price }) {
     const { data } = await api.patch(`/products/${id}/update`, { name, description, price });
     return data;
 }
+
+// PATCH /products/:productId/archive (admin only) -> 200 { success: true, message: "Product archived successfully" },
+// or 200 { message: "Product already archived", archivedProduct } (no `success`). Both mean "now inactive".
+// The body does not carry the product. 404 { error: "Product not found" }, 401 / 403 { message }.
+// No id check on this route: a malformed id is a 500 { error: { message: "Cast to ObjectId failed ..." } }.
+export async function archiveProduct(id) {
+    const { data } = await api.patch(`/products/${id}/archive`);
+    return data;
+}
+
+// PATCH /products/:productId/activate (admin only) -> 200 { success: true, message: "Product activated successfully" },
+// or 200 { message: "Product already active", activateProduct }. Both mean "now active".
+// 404 { message: "Product not found" } (note: `message`, not `error`), 401 / 403 { message }.
+// No id check on this route either: a malformed id is a 500 like archive.
+export async function activateProduct(id) {
+    const { data } = await api.patch(`/products/${id}/activate`);
+    return data;
+}
