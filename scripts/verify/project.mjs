@@ -7,7 +7,7 @@
 // stack.mjs supervises those four processes as ONE process group; this file owns that group
 // until `up` has finished, and kills it on every failure path (error, signal, non-zero exit).
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, connect } from "node:net";
 import { homedir } from "node:os";
@@ -227,7 +227,11 @@ async function watchNetwork(state) {
         const msg = JSON.parse(event.data);
         if (msg.id && pending.has(msg.id)) pending.get(msg.id)();
         if (msg.method === "Network.responseReceived") {
-            responses.push({ url: msg.params.response.url, status: msg.params.response.status });
+            responses.push({
+                url: msg.params.response.url,
+                status: msg.params.response.status,
+                type: msg.params.type,
+            });
         }
     };
     const send = (method, params = {}) =>
@@ -336,6 +340,361 @@ const flows = {
             );
             const file = await shot(`notfound-${width}`);
             return { width, ok: checks.every((c) => c.ok), checks, screenshot: file };
+        },
+    },
+    register: {
+        about: "Register page against the local server: five labelled fields, blocked 10-char mobile and 7-char password (no request sent), bad email -> 400 shown from the server, new random user -> 201 -> /login, then that login works; layout checks; light and dark.",
+        async run(page, { width, state, shot }) {
+            const checks = [];
+            const screenshots = [];
+            const base = apiBase();
+            const checkAll = (name, ok, detail) => checks.push({ check: name, ok, detail });
+            const net = await watchNetwork(state);
+            const at = (path) => new URL(path, BASE).href;
+            const q = (selector) => JSON.stringify(selector);
+            const fill = (name, value) =>
+                page.run(`(() => {
+                    const el = document.querySelector("#register-${name}");
+                    el.value = ${JSON.stringify(value)};
+                    el.dispatchEvent(new Event("input", { bubbles: true }));
+                })()`);
+            const text = (selector) =>
+                page.run(`document.querySelector(${q(selector)})?.textContent.trim() ?? null`);
+            const sent = () => net.responses.filter((r) => r.url === `${base}/users/register`);
+            const submit = async () => {
+                await page.run(`document.querySelector("main form button[type=submit]").click()`);
+                await sleep(400);
+            };
+            // Same random, never printed: 11-digit mobile, 12-char password.
+            const user = () => {
+                const id = randomBytes(6).toString("hex");
+                return {
+                    firstName: "Pika",
+                    lastName: "Verify",
+                    email: `pika-${id}@example.com`,
+                    mobileNo: `09${String(parseInt(id.slice(0, 8), 16))
+                        .padStart(9, "0")
+                        .slice(-9)}`,
+                    password: randomBytes(6).toString("hex"),
+                };
+            };
+            const fillAll = async (u) => {
+                for (const [name, value] of Object.entries(u)) await fill(name, value);
+            };
+            const openRegister = async () => {
+                await page.navigate(at("/register"));
+                await page.waitFor("main form", 15000);
+                await settle(page);
+            };
+
+            try {
+                for (const theme of ["light", "dark"]) {
+                    const check = (name, ok, detail) =>
+                        checks.push({ check: `${theme}: ${name}`, ok, detail });
+                    const suffix = theme === "dark" ? "-dark" : "";
+
+                    await page.navigate(BASE);
+                    await page.run(
+                        `localStorage.clear(); localStorage.setItem("theme", "${theme}")`,
+                    );
+                    await openRegister();
+                    check(
+                        "data-theme is set",
+                        (await page.run(`document.documentElement.dataset.theme`)) === theme,
+                        await page.run(`document.documentElement.dataset.theme`),
+                    );
+                    const body = await page.run(`getComputedStyle(document.body).backgroundColor`);
+                    check(
+                        "body colour is the theme's neutral",
+                        body === (theme === "dark" ? "rgb(37, 91, 53)" : "rgb(243, 239, 228)"),
+                        body,
+                    );
+
+                    // AC1: five fields with labels, read from the DOM.
+                    const form = await page.run(`(() => {
+                        const inputs = [...document.querySelectorAll("main form input")];
+                        return {
+                            labels: inputs.map(
+                                (i) => document.querySelector('label[for="' + i.id + '"]')?.textContent.trim() ?? null,
+                            ),
+                            types: inputs.map((i) => i.type),
+                            h1: document.querySelector("main h1")?.textContent.trim(),
+                            lead: document.querySelector(".cm-auth-lead")?.textContent.trim(),
+                            button: document.querySelector("main form button[type=submit]")?.textContent.trim(),
+                            navLinks: [...document.querySelectorAll(".cm-nav .nav-link")].map((a) => a.textContent.trim()),
+                        };
+                    })()`);
+                    check(
+                        "five inputs with the right labels",
+                        JSON.stringify(form.labels) ===
+                            JSON.stringify([
+                                "First name",
+                                "Last name",
+                                "Email",
+                                "Mobile number",
+                                "Password",
+                            ]),
+                        JSON.stringify(form.labels),
+                    );
+                    check(
+                        "input types",
+                        JSON.stringify(form.types) ===
+                            JSON.stringify(["text", "text", "email", "tel", "password"]),
+                        JSON.stringify(form.types),
+                    );
+                    check("h1 is Register", form.h1 === "Register", form.h1);
+                    check(
+                        "lead is the approved line",
+                        form.lead === "Create an account.",
+                        form.lead,
+                    );
+                    check(
+                        "button reads Create account",
+                        form.button === "Create account",
+                        form.button,
+                    );
+                    check(
+                        "nav has Log in and Register links",
+                        form.navLinks.includes("Log in") && form.navLinks.includes("Register"),
+                        JSON.stringify(form.navLinks),
+                    );
+
+                    // AC6: layout facts.
+                    const m = await page.run(`(() => {
+                        const r = (s) => {
+                            const e = document.querySelector(s);
+                            if (!e) return null;
+                            const b = e.getBoundingClientRect();
+                            return { left: Math.round(b.left), right: Math.round(b.right), top: Math.round(b.top), bottom: Math.round(b.bottom), width: Math.round(b.width), height: Math.round(b.height) };
+                        };
+                        const inputs = [...document.querySelectorAll("main form input")].map((i) => i.getBoundingClientRect());
+                        const toggle = document.querySelector(".cm-theme-toggle").getBoundingClientRect();
+                        return {
+                            art: r(".cm-auth-art"),
+                            artImg: r(".cm-auth-art img"),
+                            artLoaded: document.querySelector(".cm-auth-art img").naturalWidth > 0,
+                            form: r(".cm-auth-form"),
+                            h1: r("main h1"),
+                            first: r("#register-firstName"),
+                            last: r("#register-lastName"),
+                            email: r("#register-email"),
+                            button: r("main form button[type=submit]"),
+                            minInput: Math.min(...inputs.map((b) => b.height)),
+                            h1Align: getComputedStyle(document.querySelector("main h1")).textAlign,
+                            leadAlign: getComputedStyle(document.querySelector(".cm-auth-lead")).textAlign,
+                            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                        };
+                    })()`);
+                    check("art image loaded", m.artLoaded, `${m.artImg.width}x${m.artImg.height}`);
+                    check("no horizontal scroll", m.overflow <= 0, `overflow ${m.overflow}px`);
+                    check("inputs are at least 44px high", m.minInput >= 44, `${m.minInput}px`);
+                    check(
+                        "button is at least 44px high",
+                        m.button.height >= 44,
+                        `${m.button.height}px`,
+                    );
+                    check(
+                        "h1 and lead are centred",
+                        m.h1Align === "center" && m.leadAlign === "center",
+                        `${m.h1Align}, ${m.leadAlign}`,
+                    );
+                    if (width >= 992) {
+                        check(
+                            "two columns: art left of the form, side by side",
+                            m.art.right <= m.form.left &&
+                                Math.abs(m.art.top - m.h1.top) < m.art.height,
+                            `art ${m.art.left}-${m.art.right}, form ${m.form.left}-${m.form.right}`,
+                        );
+                        check(
+                            "form column is 480px wide",
+                            Math.abs(m.form.width - 480) <= 1,
+                            `${m.form.width}px`,
+                        );
+                        check(
+                            "art panel is at most 640px and square",
+                            m.art.width <= 640 && Math.abs(m.art.width - m.art.height) <= 1,
+                            `${m.art.width}x${m.art.height}`,
+                        );
+                        check(
+                            "first and last name share a row",
+                            m.first.top === m.last.top && m.first.right < m.last.left,
+                            `${m.first.top}/${m.last.top}`,
+                        );
+                    } else {
+                        check(
+                            "stacked: art banner is 180px high above the heading",
+                            m.art.height === 180 && m.art.bottom <= m.h1.top,
+                            `art ${m.art.height}px, bottom ${m.art.bottom}, h1 top ${m.h1.top}`,
+                        );
+                        check(
+                            "first and last name are stacked",
+                            m.last.top >= m.first.bottom,
+                            `${m.first.bottom} / ${m.last.top}`,
+                        );
+                    }
+                    screenshots.push(
+                        await shot(`register-empty-${width}${suffix}`, { full: true }),
+                    );
+
+                    // AC2 + AC3: blocked submits send nothing. Mobile 10 chars, then 12, then password 7.
+                    const before = sent().length;
+                    const good = user();
+                    await fillAll({ ...good, mobileNo: "0917123456" });
+                    await submit();
+                    check(
+                        "10-char mobile shows the message",
+                        (await text("#register-mobileNo-error")) ===
+                            "Enter an 11-digit mobile number.",
+                        await text("#register-mobileNo-error"),
+                    );
+                    await fill("mobileNo", "091712345678");
+                    await submit();
+                    check(
+                        "12-char mobile shows the message",
+                        (await text("#register-mobileNo-error")) ===
+                            "Enter an 11-digit mobile number.",
+                        await text("#register-mobileNo-error"),
+                    );
+                    await fillAll({ ...good, password: "abcdefg" });
+                    await submit();
+                    check(
+                        "7-char password shows the message",
+                        (await text("#register-password-error")) ===
+                            "Password must be at least 8 characters.",
+                        await text("#register-password-error"),
+                    );
+                    check(
+                        "no request to /users/register left the browser",
+                        sent().length === before,
+                        `${sent().length - before} responses`,
+                    );
+
+                    // Errors state: both field errors at once, wired with aria.
+                    await fillAll({ ...good, mobileNo: "0917 123", password: "short" });
+                    await submit();
+                    const aria = await page.run(`(() => {
+                        const input = document.querySelector("#register-mobileNo");
+                        const msg = document.getElementById(input.getAttribute("aria-describedby"));
+                        return {
+                            invalid: input.getAttribute("aria-invalid"),
+                            described: msg?.textContent.trim() ?? null,
+                            border: getComputedStyle(input).borderTopColor,
+                            icon: !!msg?.querySelector(".bi-exclamation-circle"),
+                            errors: document.querySelectorAll(".cm-field-error").length,
+                        };
+                    })()`);
+                    check(
+                        "errors: aria-invalid + aria-describedby + icon + red border",
+                        aria.invalid === "true" &&
+                            aria.described === "Enter an 11-digit mobile number." &&
+                            aria.icon &&
+                            aria.border ===
+                                (theme === "dark" ? "rgb(255, 220, 211)" : "rgb(168, 50, 30)"),
+                        JSON.stringify(aria),
+                    );
+                    check("errors: exactly two field errors", aria.errors === 2, `${aria.errors}`);
+                    screenshots.push(
+                        await shot(`register-errors-${width}${suffix}`, { full: true }),
+                    );
+
+                    // AC4: server error on the page. Valid fields, email without "@".
+                    await fillAll({ ...good, email: "not-an-email" });
+                    const mark = sent().length;
+                    await submit();
+                    await page.until(
+                        `document.querySelector("[role=alert]")`,
+                        "server error banner",
+                        8000,
+                    );
+                    const banner = await text("[role=alert]");
+                    const bad = sent().slice(mark);
+                    check(
+                        "browser saw a 400 from /users/register",
+                        bad.length >= 1 && bad.some((r) => r.status === 400),
+                        JSON.stringify(bad.map((r) => `${r.type} ${r.status}`)),
+                    );
+                    const direct = await fetch(`${base}/users/register`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ ...good, email: "not-an-email" }),
+                    });
+                    const directBody = await direct.json();
+                    check(
+                        "banner shows the server's message, same as a direct call",
+                        direct.status === 400 &&
+                            banner === "Invalid email format" &&
+                            banner === directBody.message,
+                        `banner "${banner}", direct ${direct.status} "${directBody.message}"`,
+                    );
+                    check(
+                        "still on /register, button enabled",
+                        (await page.run(`location.pathname`)) === "/register" &&
+                            (await page.run(
+                                `!document.querySelector("main form button[type=submit]").disabled`,
+                            )),
+                    );
+
+                    // AC5: happy path. 201 in the browser, then the Log in page.
+                    await fillAll(good);
+                    const mark2 = sent().length;
+                    await submit();
+                    await page.until(`location.pathname === "/login"`, "the Log in page", 10000);
+                    await settle(page);
+                    const created = sent().slice(mark2);
+                    check(
+                        "browser saw 201 from /users/register",
+                        created.some((r) => r.status === 201),
+                        JSON.stringify(created.map((r) => `${r.type} ${r.status}`)),
+                    );
+                    const after = await page.run(`({
+                        path: location.pathname + location.search,
+                        h1: document.querySelector("main h1")?.textContent.trim(),
+                        state: document.querySelector("[data-state]")?.dataset.state ?? null,
+                        token: localStorage.getItem("token"),
+                        hash: /\\$2[aby]\\$/.test(document.documentElement.innerHTML),
+                    })`);
+                    check(
+                        "location is /login?registered=1",
+                        after.path === "/login?registered=1",
+                        after.path,
+                    );
+                    check("h1 is Log in", after.h1 === "Log in", after.h1);
+                    check(
+                        "data-state is registered",
+                        after.state === "registered",
+                        String(after.state),
+                    );
+                    check(
+                        "no token stored, no password hash on the page",
+                        after.token === null && !after.hash,
+                    );
+                    screenshots.push(
+                        await shot(`register-after-${width}${suffix}`, { full: true }),
+                    );
+
+                    // The account exists on the server (status only; nothing secret is printed).
+                    const login = await fetch(`${base}/users/login`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ email: good.email, password: good.password }),
+                    });
+                    const loginBody = await login.json().catch(() => ({}));
+                    check(
+                        "POST /users/login with the new user is 200 and returns an access token",
+                        login.status === 200 && typeof loginBody.access === "string",
+                        `status ${login.status}`,
+                    );
+                }
+                checkAll(
+                    "no console errors",
+                    page.consoleErrors.length === 0,
+                    page.consoleErrors.slice(0, 3).join(" | ") || "none",
+                );
+                return { width, ok: checks.every((c) => c.ok), checks, screenshots };
+            } finally {
+                net.close();
+                await page.run(`localStorage.clear()`).catch(() => {});
+            }
         },
     },
     theme: {
@@ -589,9 +948,13 @@ async function runFlow(args, { withPage, rel }) {
         const steps = [];
         for (const width of widths(args.width, "390,1440")) {
             await page.setWidth(width);
-            const shot = async (label) => {
-                const [file] = await page.screenshot(join(root, state.evidence, `${label}.png`));
-                return rel(file);
+            // Returns the last file written: the full-page one when `full` is set.
+            const shot = async (label, options) => {
+                const files = await page.screenshot(
+                    join(root, state.evidence, `${label}.png`),
+                    options,
+                );
+                return rel(files.at(-1));
             };
             steps.push(await flow.run(page, { width, state, shot }));
         }

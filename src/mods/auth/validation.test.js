@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { MESSAGES, validateRegister } from "./validation.js";
+
+const valid = {
+    firstName: "Ada",
+    lastName: "Lovelace",
+    email: "ada@example.com",
+    mobileNo: "09171234567",
+    password: "abcdefgh",
+};
+
+describe("validateRegister", () => {
+    it("accepts a valid set", () => {
+        expect(validateRegister(valid)).toEqual({});
+    });
+
+    it.each([
+        ["10", "0917123456"],
+        ["12", "091712345678"],
+        ["0", ""],
+    ])("rejects a mobile number of %s characters", (_, mobileNo) => {
+        expect(validateRegister({ ...valid, mobileNo })).toEqual({ mobileNo: MESSAGES.mobileNo });
+    });
+
+    it("accepts exactly 11 characters", () => {
+        expect(validateRegister({ ...valid, mobileNo: "12345678901" })).toEqual({});
+    });
+
+    it("rejects a password of 7 characters and accepts 8", () => {
+        expect(validateRegister({ ...valid, password: "abcdefg" })).toEqual({
+            password: MESSAGES.password,
+        });
+        expect(validateRegister({ ...valid, password: "abcdefgh" })).toEqual({});
+    });
+
+    it("requires every field, ignoring spaces around names and email", () => {
+        const errors = validateRegister({
+            firstName: " ",
+            lastName: "",
+            email: "  ",
+            mobileNo: "",
+            password: "",
+        });
+        expect(Object.keys(errors).sort()).toEqual(
+            ["email", "firstName", "lastName", "mobileNo", "password"].sort(),
+        );
+    });
+
+    it("leaves the email format to the server", () => {
+        expect(validateRegister({ ...valid, email: "not-an-email" })).toEqual({});
+    });
+});
