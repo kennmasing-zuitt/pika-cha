@@ -965,6 +965,7 @@ body {
     font-size: 2.5rem;
     line-height: 1;
     color: var(--primary);
+    text-align: center;
 }
 
 .cm-product-info .cm-product-description {
@@ -990,7 +991,7 @@ body {
     margin: 0;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 992px) {
     .cm-product-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 24px;

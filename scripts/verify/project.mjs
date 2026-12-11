@@ -469,8 +469,8 @@ const flows = {
                     );
                     const firstRow = cards.filter((x) => x.top === cards[0].top).length;
                     check(
-                        `${width >= 768 ? 4 : 2} columns at ${width}`,
-                        cols === (width >= 768 ? 4 : 2) &&
+                        `${width >= 992 ? 4 : 2} columns at ${width}`,
+                        cols === (width >= 992 ? 4 : 2) &&
                             firstRow === Math.min(cols, cards.length),
                         `grid ${cols} columns, ${firstRow} cards in the first row`,
                     );
@@ -524,6 +524,7 @@ const flows = {
                         h1: document.querySelector("main h1")?.textContent.trim(),
                         description: document.querySelector(".cm-product-info .cm-product-description")?.textContent.trim(),
                         price: document.querySelector(".cm-product-info .cm-product-price")?.textContent.trim(),
+                        align: ["main h1", ".cm-product-info .cm-product-description", ".cm-product-info .cm-product-price", ".cm-guest-block p"].map((s) => { const el = document.querySelector(s); return el ? getComputedStyle(el).textAlign : null; }),
                         well: getComputedStyle(document.querySelector(".cm-product-well")).backgroundColor,
                         tin: (() => { const shown = [...document.querySelectorAll(".cm-product-well img")].filter((i) => getComputedStyle(i).display !== "none"); return shown.length === 1 && shown[0].complete && shown[0].naturalWidth > 0; })(),
                     })`);
@@ -536,6 +537,14 @@ const flows = {
                             shown.description === detail.description &&
                             shown.price === usd.format(detail.price),
                         JSON.stringify(shown),
+                    );
+                    check(
+                        "only the product name is centred; description, price and guest message are left-aligned",
+                        shown.align[0] === "center" &&
+                            shown.align
+                                .slice(1)
+                                .every((a) => a === null || a === "start" || a === "left"),
+                        shown.align.join("/"),
                     );
                     check(
                         "browser GET /products/<id> is 200",
