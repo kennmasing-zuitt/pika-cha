@@ -317,7 +317,7 @@ const flows = {
         },
     },
     catalog: {
-        about: "Catalog and Product page against the local server: admin API makes two products and one archived product; / lists exactly GET /products/active (archived name absent), name/description/price per card equal the API, 2-up at 390 and 4-up at 1440, tin images load, cards >= 44px, theme colours; card 2 opens /products/<_id> with the API's values; guest sees the account message and a Log in link, no Add to cart; bad and unknown ids show the server's text; a seeded shopper sees neither; light and dark.",
+        about: "Catalog and Product page against the local server: admin API makes two products and one archived product; / lists exactly GET /products/active (archived name absent), name/description/price per card equal the API, 2-up at 390 and 4-up at 1440, tin images load, cards >= 44px, theme colours; card 2 opens /products/<_id> with the API's values; guest sees the account message and a Log in link, no Add to cart; bad and unknown ids show the server's text; a seeded shopper sees the stepper and ADD TO CART, not the Log in block; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -721,16 +721,18 @@ const flows = {
                         message: document.querySelector("main").textContent.includes(${q(MESSAGE)}),
                         guestBlock: !!document.querySelector(".cm-guest-block"),
                         buttons: document.querySelectorAll("main button").length,
+                        stepper: !!document.querySelector("main .cm-qty"),
                         logIn: [...document.querySelectorAll("main a")].some((x) => x.textContent.trim() === "Log in"),
                         nav: [...document.querySelectorAll(".cm-nav .navbar-nav > *")].map((el) => el.textContent.trim()),
                     })`);
                     check(
-                        "seeded shopper: no account message, no Log in link, no button",
+                        "seeded shopper: no account message, no Log in link, sees the stepper and ADD TO CART",
                         shopperLogin.status === 200 &&
                             !shopper.message &&
                             !shopper.guestBlock &&
                             !shopper.logIn &&
-                            shopper.buttons === 0,
+                            shopper.stepper &&
+                            shopper.buttons === 3,
                         JSON.stringify(shopper),
                     );
                     await page.run(`localStorage.clear()`);
@@ -3608,6 +3610,393 @@ const flows = {
             } finally {
                 await page.run(`localStorage.clear()`).catch(() => {});
                 await device(null).catch(() => {});
+            }
+        },
+    },
+    cart: {
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark.",
+        async run(page, { width, state, shot }) {
+            const checks = [];
+            const screenshots = [];
+            const base = apiBase();
+            const net = await watchNetwork(state);
+            const at = (path) => new URL(path, BASE).href;
+            const q = (value) => JSON.stringify(value);
+            const json = (res) => res.json();
+            const mark = randomBytes(3).toString("hex");
+            const PRICE = 19.99;
+            const cents = (n) => Math.round(n * 100) / 100;
+            const near = (a, b) => Math.abs(a - b) < 0.005;
+            const JSON_HEADERS = { "Content-Type": "application/json" };
+            const loginToken = async (credentials) => {
+                const res = await fetch(`${base}/users/login`, {
+                    method: "POST",
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify(credentials),
+                });
+                return { status: res.status, token: (await res.json()).access };
+            };
+            const as = (token) => ({ ...JSON_HEADERS, Authorization: `Bearer ${token}` });
+            const text = (selector) =>
+                page.run(`document.querySelector(${q(selector)})?.textContent.trim() ?? null`);
+            const open = async (path, ready) => {
+                await page.navigate(at(path));
+                await page.waitFor(ready, 15000);
+                await settle(page);
+            };
+            const fill = (id, value) =>
+                page.run(`(() => {
+                    const el = document.querySelector("#login-${id}");
+                    el.value = ${q(value)};
+                    el.dispatchEvent(new Event("input", { bubbles: true }));
+                })()`);
+            const clickButton = (label) =>
+                page.run(
+                    `[...document.querySelectorAll("main button")].find((b) => b.textContent.trim().toLowerCase() === ${q(label)}).click()`,
+                );
+            const clickLabel = (label) =>
+                page.run(`document.querySelector('main button[aria-label=${q(label)}]').click()`);
+            const badge = () => text(".cm-nav .cm-cart-count");
+            const qty = () => text(".cm-qty-value");
+            const posts = () =>
+                net.requests.filter(
+                    (r) => r.method === "POST" && r.url === `${base}/cart/add-to-cart`,
+                );
+            const rgb = (hex) =>
+                `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+
+            const adminAuth = await loginToken(seedLogin("admin"));
+            const adminCall = (method, path, body) =>
+                fetch(`${base}${path}`, {
+                    method,
+                    headers: as(adminAuth.token),
+                    body: body ? JSON.stringify(body) : undefined,
+                });
+            let product;
+
+            try {
+                const made = await adminCall("POST", "/products", {
+                    name: `Verify Cart Tin ${mark}`,
+                    description: `Verify cart description ${mark}`,
+                    price: PRICE,
+                });
+                product = await made.json();
+                checks.push({
+                    check: "admin API: the test product is created (201) at 19.99",
+                    ok: made.status === 201 && product.price === PRICE,
+                    detail: `status ${made.status}`,
+                });
+                const path = `/products/${product._id}`;
+
+                for (const theme of ["light", "dark"]) {
+                    const check = (name, ok, detail) =>
+                        checks.push({ check: `${theme}: ${name}`, ok, detail });
+                    const errorsBefore = page.consoleErrors.length;
+
+                    // Guest: the Log in block stays, no stepper, no Cart link.
+                    await page.navigate(BASE);
+                    await page.run(
+                        `localStorage.clear(); localStorage.setItem("theme", ${q(theme)})`,
+                    );
+                    await open(path, ".cm-product-title");
+                    const guest = await page.run(`({
+                        logIn: [...document.querySelectorAll("main a")].some((a) => a.textContent.trim() === "Log in" && a.getAttribute("href") === "/login"),
+                        stepper: !!document.querySelector(".cm-qty, .cm-add-row"),
+                        cartLink: !!document.querySelector('.cm-nav a[href="/cart"]'),
+                    })`);
+                    check(
+                        "guest keeps the Log in block, no stepper, no Cart link",
+                        guest.logIn && !guest.stepper && !guest.cartLink,
+                        JSON.stringify(guest),
+                    );
+
+                    // AC4: the seed admin sees no Add to cart, no Cart link, and the server says 403.
+                    await page.run(`localStorage.setItem("token", ${q(adminAuth.token)})`);
+                    await open(path, ".cm-product-title");
+                    const admin = await page.run(`({
+                        stepper: !!document.querySelector(".cm-qty, .cm-add-row, .cm-add"),
+                        qtyLabel: document.querySelector("main").textContent.toUpperCase().includes("QUANTITY"),
+                        buttons: document.querySelectorAll("main button").length,
+                        cartLink: !!document.querySelector('.cm-nav a[href="/cart"]'),
+                        badge: !!document.querySelector(".cm-cart-count"),
+                        logIn: !!document.querySelector(".cm-guest-block"),
+                    })`);
+                    check(
+                        "admin sees no stepper, no ADD TO CART, no Cart link, no badge, no Log in block",
+                        !admin.stepper &&
+                            !admin.qtyLabel &&
+                            admin.buttons === 0 &&
+                            !admin.cartLink &&
+                            !admin.badge &&
+                            !admin.logIn,
+                        JSON.stringify(admin),
+                    );
+                    const adminAdd = await fetch(`${base}/cart/add-to-cart`, {
+                        method: "POST",
+                        headers: as(adminAuth.token),
+                        body: JSON.stringify({
+                            productId: product._id,
+                            quantity: 1,
+                            subtotal: PRICE,
+                        }),
+                    });
+                    check(
+                        "API: POST /cart/add-to-cart as the seed admin is 403",
+                        adminAdd.status === 403,
+                        `status ${adminAdd.status}`,
+                    );
+                    screenshots.push(
+                        await shot(`cart-product-admin-${theme}-${width}`, { full: true }),
+                    );
+
+                    // A fresh shopper per theme, so the cart starts empty.
+                    const email = `verify-cart-${mark}-${theme}@example.com`;
+                    const password = randomBytes(9).toString("hex");
+                    const reg = await fetch(`${base}/users/register`, {
+                        method: "POST",
+                        headers: JSON_HEADERS,
+                        body: JSON.stringify({
+                            firstName: "Verify",
+                            lastName: "Cart",
+                            email,
+                            mobileNo: `09${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`,
+                            password,
+                        }),
+                    });
+                    check(
+                        "API: a fresh shopper registers (201)",
+                        reg.status === 201,
+                        `status ${reg.status}`,
+                    );
+                    const shopperAuth = await loginToken({ email, password });
+                    const firstCart = await fetch(`${base}/cart/get-cart`, {
+                        headers: as(shopperAuth.token),
+                    });
+                    check(
+                        "API: GET /cart/get-cart is 404 for the new shopper before the first add",
+                        firstCart.status === 404,
+                        `status ${firstCart.status}`,
+                    );
+
+                    // Log in through the form.
+                    await page.run(`localStorage.removeItem("token")`);
+                    await open("/login", "main form");
+                    await fill("email", email);
+                    await fill("password", password);
+                    await page.run(
+                        `document.querySelector("main form button[type=submit]").click()`,
+                    );
+                    await page.until(`location.pathname !== "/login"`, "login to finish", 10000);
+                    await settle(page);
+                    await open(path, ".cm-add");
+                    check(
+                        "shopper has no badge on an empty cart (404)",
+                        (await badge()) === null,
+                        String(await badge()),
+                    );
+                    const before = await page.run(`({
+                        label: document.querySelector(".cm-qty-field .label")?.textContent.trim(),
+                        minusDisabled: document.querySelector('button[aria-label="Decrease quantity"]').disabled,
+                        add: [...document.querySelectorAll("main .btn-primary")].map((b) => b.textContent.trim()),
+                        view: [...document.querySelectorAll("main a")].some((a) => a.textContent.trim().toLowerCase() === "view cart"),
+                        banner: !!document.querySelector(".cm-added"),
+                        btn: [...document.querySelectorAll(".cm-qty-btn")].map((b) => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]),
+                        cartHref: document.querySelector('.cm-nav a[href="/cart"]')?.getAttribute("href"),
+                        logIn: !!document.querySelector(".cm-guest-block"),
+                    })`);
+                    check(
+                        "shopper sees QUANTITY, stepper at 1 with − disabled, one ADD TO CART, no banner or VIEW CART yet, no Log in block",
+                        before.label === "Quantity" &&
+                            (await qty()) === "1" &&
+                            before.minusDisabled &&
+                            before.add.length === 1 &&
+                            before.add[0].toLowerCase() === "add to cart" &&
+                            !before.view &&
+                            !before.banner &&
+                            !before.logIn,
+                        JSON.stringify(before),
+                    );
+                    check(
+                        "stepper buttons are 44x44 and the Cart link goes to /cart",
+                        before.btn.length === 2 &&
+                            before.btn.every(([w, h]) => w >= 44 && h >= 44) &&
+                            before.cartHref === "/cart",
+                        JSON.stringify(before.btn),
+                    );
+                    await clickLabel("Decrease quantity");
+                    check("clicking − at 1 stays at 1", (await qty()) === "1", String(await qty()));
+                    screenshots.push(await shot(`cart-product-${theme}-${width}`, { full: true }));
+
+                    // AC1/AC2/AC6: add 2.
+                    await clickLabel("Increase quantity");
+                    check("+ raises the stepper to 2", (await qty()) === "2", String(await qty()));
+                    const postsBefore = posts().length;
+                    await clickButton("add to cart");
+                    await page.waitFor(".cm-added", 10000);
+                    await page.until(
+                        `document.querySelector(".cm-cart-count")?.textContent.trim() === "2"`,
+                        "badge to show 2",
+                        8000,
+                    );
+                    const sent = posts().slice(postsBefore);
+                    const body = JSON.parse(sent[0]?.postData ?? "{}");
+                    check(
+                        "one POST /cart/add-to-cart; productId, whole-number quantity 2, numeric subtotal = quantity x price",
+                        sent.length === 1 &&
+                            Object.keys(body).sort().join() === "productId,quantity,subtotal" &&
+                            body.productId === product._id &&
+                            Number.isInteger(body.quantity) &&
+                            body.quantity === 2 &&
+                            typeof body.subtotal === "number" &&
+                            near(body.subtotal, cents(2 * PRICE)),
+                        JSON.stringify(body),
+                    );
+                    const bannerText = await text(".cm-added");
+                    check(
+                        "banner reads `Added 2 × <name> to your cart.`",
+                        bannerText === `Added 2 × ${product.name} to your cart.`,
+                        String(bannerText),
+                    );
+                    let serverCart = (
+                        await json(
+                            await fetch(`${base}/cart/get-cart`, {
+                                headers: as(shopperAuth.token),
+                            }),
+                        )
+                    ).cart;
+                    let line = serverCart.cartItems.find((i) => i.productId === product._id);
+                    check(
+                        "GET /cart/get-cart has the line: quantity 2, subtotal 39.98 (= the POST subtotal)",
+                        line?.quantity === 2 &&
+                            near(line.subtotal, 39.98) &&
+                            near(line.subtotal, body.subtotal),
+                        JSON.stringify(line),
+                    );
+                    check("nav badge shows 2", (await badge()) === "2", String(await badge()));
+                    const layout = await page.run(`(() => {
+                        const r = (el) => el && el.getBoundingClientRect();
+                        const price = r(document.querySelector(".cm-product-price"));
+                        const banner = r(document.querySelector(".cm-added"));
+                        const label = r(document.querySelector(".cm-qty-field .label"));
+                        const stepper = r(document.querySelector(".cm-qty"));
+                        const row = r(document.querySelector(".cm-add-row"));
+                        const add = r(document.querySelector(".cm-add-row .btn-primary"));
+                        const view = document.querySelector(".cm-add-row a.btn");
+                        const viewBox = r(view);
+                        const bg = getComputedStyle(document.querySelector(".cm-cart-count")).backgroundColor;
+                        return {
+                            order: price.bottom <= banner.top && banner.bottom <= label.top && label.bottom <= stepper.top && stepper.bottom <= add.top,
+                            row: row.width,
+                            add: add.width,
+                            view: viewBox.width,
+                            addH: add.height,
+                            viewH: viewBox.height,
+                            viewBelow: viewBox.top >= add.bottom - 1,
+                            viewSameRow: Math.abs(viewBox.top - add.top) < 1,
+                            href: view.getAttribute("href"),
+                            viewBorder: getComputedStyle(view).borderTopWidth,
+                            badgeBg: bg,
+                            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                        };
+                    })()`);
+                    check(
+                        "banner sits between the price and QUANTITY; VIEW CART href is /cart",
+                        layout.order && layout.href === "/cart",
+                        JSON.stringify(layout),
+                    );
+                    if (width >= 992) {
+                        check(
+                            "1440: ADD TO CART : VIEW CART is 8:4 in one row (2:1 within 2%), both 44px+ high",
+                            layout.viewSameRow &&
+                                Math.abs(layout.add / layout.view - 2) <= 0.04 &&
+                                layout.addH >= 44 &&
+                                layout.viewH >= 44,
+                            `add ${layout.add}, view ${layout.view}`,
+                        );
+                    } else {
+                        check(
+                            "390: VIEW CART is below ADD TO CART, both the full container width",
+                            layout.viewBelow &&
+                                Math.abs(layout.add - layout.row) <= 1 &&
+                                Math.abs(layout.view - layout.row) <= 1,
+                            `row ${layout.row}, add ${layout.add}, view ${layout.view}`,
+                        );
+                    }
+                    check(
+                        "nav badge uses the Sakura token",
+                        layout.badgeBg === rgb("#e289b3"),
+                        layout.badgeBg,
+                    );
+                    check("no horizontal scroll", layout.overflow <= 0, `${layout.overflow}px`);
+                    screenshots.push(
+                        await shot(`cart-product-added-${theme}-${width}`, { full: true }),
+                    );
+
+                    // AC8: 2 then 1 more of the same product = 3.
+                    await clickLabel("Decrease quantity");
+                    check(
+                        "− brings the stepper back to 1",
+                        (await qty()) === "1",
+                        String(await qty()),
+                    );
+                    await clickButton("add to cart");
+                    await page.until(
+                        `document.querySelector(".cm-cart-count")?.textContent.trim() === "3"`,
+                        "badge to show 3",
+                        8000,
+                    );
+                    const second = JSON.parse(posts().at(-1)?.postData ?? "{}");
+                    serverCart = (
+                        await json(
+                            await fetch(`${base}/cart/get-cart`, {
+                                headers: as(shopperAuth.token),
+                            }),
+                        )
+                    ).cart;
+                    line = serverCart.cartItems.find((i) => i.productId === product._id);
+                    check(
+                        "second POST is quantity 1, subtotal 19.99; server line accumulates to quantity 3, subtotal 59.97",
+                        second.quantity === 1 &&
+                            near(second.subtotal, PRICE) &&
+                            serverCart.cartItems.length === 1 &&
+                            line?.quantity === 3 &&
+                            near(line.subtotal, 59.97),
+                        JSON.stringify({ second, line }),
+                    );
+                    check(
+                        "banner now reads `Added 1 × <name> to your cart.` and the badge shows 3",
+                        (await text(".cm-added")) === `Added 1 × ${product.name} to your cart.` &&
+                            (await badge()) === "3",
+                        `${await text(".cm-added")} / ${await badge()}`,
+                    );
+
+                    // Reload: the badge is restored from GET /cart/get-cart.
+                    await open(path, ".cm-add");
+                    await page.until(
+                        `document.querySelector(".cm-cart-count")?.textContent.trim() === "3"`,
+                        "badge to show 3 after reload",
+                        8000,
+                    );
+                    check(
+                        "after a reload the badge is still 3",
+                        (await badge()) === "3",
+                        String(await badge()),
+                    );
+                    check(
+                        "no console errors",
+                        page.consoleErrors.length === errorsBefore,
+                        page.consoleErrors.slice(errorsBefore, errorsBefore + 3).join(" | ") ||
+                            "none",
+                    );
+                    await page.run(`localStorage.removeItem("token")`);
+                }
+
+                return { width, ok: checks.every((x) => x.ok), checks, screenshots };
+            } finally {
+                // Cleanup: the test product leaves the shop (archived). Test users and carts stay in the private DB.
+                if (product?._id) await adminCall("PATCH", `/products/${product._id}/archive`);
+                net.close();
+                await page.run(`localStorage.clear()`).catch(() => {});
             }
         },
     },

@@ -3,13 +3,15 @@
     import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
     import ThemeToggle from "../components/ThemeToggle.vue";
     import { useAuthStore } from "../mods/auth/auth.store.js";
+    import { useCartStore } from "../mods/cart/cart.store.js";
 
     const route = useRoute();
     const router = useRouter();
     const auth = useAuthStore();
+    const cart = useCartStore();
 
     // Links per role. Shop is the catalog (Home for now). Log out is a button, rendered after these.
-    // TODO(S72): the Cart page and a cart count; /cart lands on the 404 page until then.
+    // /cart lands on the 404 page until ECA-19 adds the page.
     const links = computed(() => {
         const shop = { text: "Shop", to: "/" };
         if (auth.role === "admin") return [shop, { text: "Dashboard", to: "/admin" }];
@@ -53,12 +55,13 @@
             </button>
             <div id="main-nav" ref="menu" class="collapse navbar-collapse justify-content-end">
                 <div class="navbar-nav">
-                    <RouterLink
-                        v-for="link in links"
-                        :key="link.to"
-                        class="nav-link"
-                        :to="link.to"
-                        >{{ link.text }}</RouterLink
+                    <RouterLink v-for="link in links" :key="link.to" class="nav-link" :to="link.to"
+                        >{{ link.text
+                        }}<span
+                            v-if="link.to === '/cart' && cart.count > 0"
+                            class="cm-cart-count"
+                            >{{ cart.count }}</span
+                        ></RouterLink
                     >
                     <button v-if="auth.isLoggedIn" type="button" class="nav-link" @click="logout">
                         Log out

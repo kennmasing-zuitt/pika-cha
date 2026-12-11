@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it } from "vitest";
 import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../api.js";
+import { cartNotFound404, cartWithItems200 } from "../mocks/cart.js";
 import { fakeAdapter } from "../mocks/http.js";
 import { mockDevice } from "../mocks/matchMedia.js";
 import { activeProducts } from "../mocks/products.js";
@@ -11,9 +12,10 @@ import { initTheme } from "../lib/theme.js";
 import { installGuards, routes } from "../router/index.js";
 import AppLayout from "./AppLayout.vue";
 
-const adapter = (status, data) =>
+const adapter = (status, data, cart = { status: 404, data: cartNotFound404 }) =>
     fakeAdapter({
         "GET /products/active": { status: 200, data: activeProducts },
+        "GET /cart/get-cart": cart,
         ...(status ? { "GET /users/details": { status, data } } : {}),
     });
 
@@ -25,9 +27,9 @@ beforeEach(() => {
 });
 
 // `token` set = a saved session; the guard's restore() loads the user like a page reload does.
-async function open(path, { token, details } = {}) {
+async function open(path, { token, details, cart } = {}) {
     if (token) localStorage.setItem("token", token);
-    if (details) api.defaults.adapter = adapter(200, details);
+    if (details) api.defaults.adapter = adapter(200, details, cart);
     const pinia = createPinia();
     setActivePinia(pinia);
     const router = installGuards(createRouter({ history: createMemoryHistory(), routes }));
@@ -77,6 +79,27 @@ describe("AppLayout", () => {
         expect(wrapper.find(".cm-nav-inner").element.lastElementChild.className).toContain(
             "cm-theme-toggle",
         );
+    });
+
+    it("shows the total quantity next to Cart (2 + 1 = 3)", async () => {
+        const { wrapper } = await open("/", {
+            token: "T",
+            details: shopperDetails,
+            cart: { status: 200, data: cartWithItems200 },
+        });
+        const cart = wrapper
+            .findAll(".cm-nav .nav-link")
+            .find((a) => a.attributes("href") === "/cart");
+        expect(cart.find(".cm-cart-count").text()).toBe("3");
+    });
+
+    it.each([
+        ["a shopper with no cart (404)", { token: "T", details: shopperDetails }],
+        ["an admin", { token: "T", details: adminDetails }],
+        ["a guest", {}],
+    ])("shows no count badge for %s", async (_who, options) => {
+        const { wrapper } = await open("/", options);
+        expect(wrapper.find(".cm-cart-count").exists()).toBe(false);
     });
 
     it("admin: Shop, Dashboard, Log out", async () => {

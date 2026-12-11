@@ -1423,3 +1423,105 @@ body {
         padding-inline: 28px;
     }
 }
+
+/* Add to cart (product page, shoppers) */
+
+.cm-add {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 520px;
+}
+
+.cm-add .cm-added {
+    margin: 0;
+}
+
+.cm-add .cm-error {
+    margin: 0;
+}
+
+.cm-qty-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--text-muted);
+}
+
+.cm-qty {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    border: 1px solid var(--border);
+    border-radius: var(--cm-radius-full);
+    background: var(--surface);
+    color: var(--text);
+}
+
+.cm-qty-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--cm-radius-full);
+    background: none;
+    color: var(--text);
+    font-size: 1.25rem;
+    cursor: pointer;
+}
+
+.cm-qty-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--rim);
+}
+
+.cm-qty-btn:disabled {
+    color: var(--text-muted);
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.cm-qty-value {
+    min-width: 40px;
+    text-align: center;
+    font: 500 1.25rem/1 var(--font-body);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ADD TO CART and VIEW CART: stacked full width on mobile, 8:4 from 992px. */
+.cm-add-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+@media (min-width: 992px) {
+    .cm-add-row {
+        grid-template-columns: 8fr 4fr;
+    }
+
+    .cm-add-row > :only-child {
+        grid-column: 1;
+    }
+}
+
+/* Count next to Cart in the nav: total quantity. */
+.cm-cart-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    margin-left: 8px;
+    padding: 0 6px;
+    border-radius: var(--cm-radius-full);
+    background: var(--secondary);
+    color: var(--on-fill);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
+}

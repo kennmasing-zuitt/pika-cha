@@ -5,6 +5,7 @@
     import { formatPrice } from "../../../lib/money.js";
     import { useAuthStore } from "../../auth/auth.store.js";
     import { getProduct } from "../catalog.api.js";
+    import AddToCart from "../../cart/components/AddToCart.vue";
     import TinImage from "../components/TinImage.vue";
 
     const route = useRoute();
@@ -50,7 +51,7 @@
                 <h1 class="h-anton cm-product-title">{{ product.name }}</h1>
                 <p class="cm-product-description">{{ product.description }}</p>
                 <p class="price cm-product-price">{{ formatPrice(product.price) }}</p>
-                <!-- TODO(S72-01): Add to cart for shoppers. Admins never get a cart. -->
+                <AddToCart v-if="auth.role === 'shopper'" :key="product._id" :product="product" />
                 <div v-if="auth.role === 'guest'" class="cm-guest-block">
                     <RouterLink class="btn btn-primary" :to="{ name: 'Login' }">Log in</RouterLink>
                     <p class="text-muted-cm">You need an account to add to cart.</p>

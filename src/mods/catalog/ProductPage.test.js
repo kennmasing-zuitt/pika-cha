@@ -60,16 +60,38 @@ describe("ProductPage", () => {
         expect(wrapper.find("button").exists()).toBe(false);
     });
 
-    it.each([
-        ["shopper", shopperDetails],
-        ["admin", adminDetails],
-    ])("shows a %s neither the message nor a Log in link", async (_role, details) => {
+    it("shows a shopper QUANTITY and ADD TO CART, and no Log in link or message", async () => {
         const { wrapper } = await open(`/products/${oneProduct._id}`, found(oneProduct), {
-            details,
+            details: shopperDetails,
         });
         expect(wrapper.text()).not.toContain(MESSAGE);
         expect(wrapper.findAll("a").some((a) => a.text() === "Log in")).toBe(false);
+        expect(wrapper.find(".cm-qty-field .label").text()).toBe("Quantity");
+        expect(wrapper.findAll("button").some((b) => b.text() === "Add to cart")).toBe(true);
+    });
+
+    it("shows an admin no Add to cart, no stepper and makes no cart call", async () => {
+        const calls = [];
+        api.defaults.adapter = fakeAdapter(found(oneProduct), calls);
+        const auth = useAuthStore();
+        auth.user = adminDetails;
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                { path: "/", name: "Home", component: { template: "<i/>" } },
+                { path: "/login", name: "Login", component: { template: "<i/>" } },
+                { path: "/products/:productId", name: "Product", component: ProductPage },
+            ],
+        });
+        router.push(`/products/${oneProduct._id}`);
+        await router.isReady();
+        const wrapper = mount(ProductPage, { global: { plugins: [router] } });
+        await flushPromises();
+        expect(wrapper.text()).not.toContain(MESSAGE);
+        expect(wrapper.find(".cm-add").exists()).toBe(false);
+        expect(wrapper.find(".cm-qty").exists()).toBe(false);
         expect(wrapper.find("button").exists()).toBe(false);
+        expect(calls.filter((c) => c.includes("/cart/"))).toEqual([]);
     });
 
     it("links Back to shop to /", async () => {
