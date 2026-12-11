@@ -299,6 +299,45 @@ const flows = {
             }
         },
     },
+    notfound: {
+        about: "Unknown path: the 404 page renders inside the layout (h1 404 in main, nav, footer) and the page does not scroll sideways.",
+        async run(page, { width, shot }) {
+            const checks = [];
+            const check = (name, ok, detail) => checks.push({ check: name, ok, detail });
+            await page.navigate(new URL("/nope", BASE).href);
+            await page.waitFor("main h1", 15000);
+            await settle(page);
+            check(
+                "path stays /nope",
+                (await page.run("location.pathname")) === "/nope",
+                await page.run("location.pathname"),
+            );
+            const h1 = await page.run(`document.querySelector("main h1")?.textContent ?? ""`);
+            check("h1 404 is inside main", h1.trim() === "404", h1.trim());
+            check(
+                "nav is present",
+                await page.run(`!!document.querySelector("nav.cm-nav")`),
+                "nav.cm-nav",
+            );
+            const footer = await page.run(`document.querySelector("footer")?.textContent ?? ""`);
+            check("footer carries the tagline", footer.trim() === FOOTER, footer.trim());
+            const left = await page.run(
+                `Math.round(document.querySelector("main h1").getBoundingClientRect().left)`,
+            );
+            check("content is not flush with the left edge", left > 0, `h1 left ${left}px`);
+            const overflow = await page.run(
+                `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
+            );
+            check("no horizontal scroll", overflow <= 0, `overflow ${overflow}px`);
+            check(
+                "no console errors",
+                page.consoleErrors.length === 0,
+                page.consoleErrors.slice(0, 3).join(" | ") || "none",
+            );
+            const file = await shot(`notfound-${width}`);
+            return { width, ok: checks.every((c) => c.ok), checks, screenshot: file };
+        },
+    },
 };
 
 async function runFlow(args, { withPage, rel }) {

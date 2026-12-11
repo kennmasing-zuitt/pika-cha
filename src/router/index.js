@@ -7,9 +7,11 @@ export const routes = [
     {
         path: "/",
         component: AppLayout,
-        children: [{ path: "", name: "Home", component: HomePage }],
+        children: [
+            { path: "", name: "Home", component: HomePage },
+            { path: ":pathMatch(.*)*", name: "Error", component: ErrorPage },
+        ],
     },
-    { path: "/:pathMatch(.*)*", name: "Error", component: ErrorPage },
 ];
 
 export const router = createRouter({
