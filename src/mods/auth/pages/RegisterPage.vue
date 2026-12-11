@@ -8,8 +8,8 @@
 
     const router = useRouter();
 
-    // TODO(ECA-10): Kenneth confirms. Figma has a sixth field, Confirm password; the ticket and
-    // the server contract have five, so none is built.
+    // Five fields go to the server. The sixth, Confirm password (Figma; Kenneth 2026-12-11), is
+    // checked in the browser only and is never sent.
     const fields = [
         { name: "firstName", label: "First name", type: "text", autocomplete: "given-name" },
         { name: "lastName", label: "Last name", type: "text", autocomplete: "family-name" },
@@ -22,6 +22,12 @@
             inputmode: "numeric",
         },
         { name: "password", label: "Password", type: "password", autocomplete: "new-password" },
+        {
+            name: "passwordConfirm",
+            label: "Confirm password",
+            type: "password",
+            autocomplete: "new-password",
+        },
     ];
     const half = new Set(["firstName", "lastName"]);
 
@@ -31,6 +37,7 @@
         email: "",
         mobileNo: "",
         password: "",
+        passwordConfirm: "",
     });
     const errors = ref({});
     const serverError = ref("");

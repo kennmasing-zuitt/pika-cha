@@ -778,7 +778,7 @@ const flows = {
         },
     },
     register: {
-        about: "Register page against the local server: five labelled fields, blocked 10-char mobile and 7-char password (no request sent), bad email -> 400 shown from the server, new random user -> 201 -> /login, then that login works; layout checks; light and dark.",
+        about: "Register page against the local server: six labelled fields (Confirm password is browser-only), blocked 10-char mobile and 7-char password (no request sent), bad email -> 400 shown from the server, new random user -> 201 -> /login, then that login works; layout checks; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -813,8 +813,10 @@ const flows = {
                     password: randomBytes(6).toString("hex"),
                 };
             };
+            // The browser-only sixth field copies the password unless the step sets it.
             const fillAll = async (u) => {
-                for (const [name, value] of Object.entries(u)) await fill(name, value);
+                for (const [name, value] of Object.entries({ passwordConfirm: u.password, ...u }))
+                    await fill(name, value);
             };
             const openRegister = async () => {
                 await page.navigate(at("/register"));
@@ -845,7 +847,7 @@ const flows = {
                         body,
                     );
 
-                    // AC1: five fields with labels, read from the DOM.
+                    // AC1: six fields with labels (five go to the server), read from the DOM.
                     const form = await page.run(`(() => {
                         const inputs = [...document.querySelectorAll("main form input")];
                         return {
@@ -860,7 +862,7 @@ const flows = {
                         };
                     })()`);
                     check(
-                        "five inputs with the right labels",
+                        "six inputs with the right labels",
                         JSON.stringify(form.labels) ===
                             JSON.stringify([
                                 "First name",
@@ -868,13 +870,21 @@ const flows = {
                                 "Email",
                                 "Mobile number",
                                 "Password",
+                                "Confirm password",
                             ]),
                         JSON.stringify(form.labels),
                     );
                     check(
                         "input types",
                         JSON.stringify(form.types) ===
-                            JSON.stringify(["text", "text", "email", "tel", "password"]),
+                            JSON.stringify([
+                                "text",
+                                "text",
+                                "email",
+                                "tel",
+                                "password",
+                                "password",
+                            ]),
                         JSON.stringify(form.types),
                     );
                     check("h1 is Register", form.h1 === "Register", form.h1);
@@ -997,6 +1007,14 @@ const flows = {
                         (await text("#register-password-error")) ===
                             "Password must be at least 8 characters.",
                         await text("#register-password-error"),
+                    );
+                    await fillAll({ ...good, passwordConfirm: `${good.password}x` });
+                    await submit();
+                    check(
+                        "mismatched confirm password shows the message",
+                        (await text("#register-passwordConfirm-error")) ===
+                            "Passwords don't match.",
+                        await text("#register-passwordConfirm-error"),
                     );
                     check(
                         "no request to /users/register left the browser",

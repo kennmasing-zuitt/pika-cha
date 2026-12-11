@@ -30,7 +30,6 @@
         <img class="cm-hero-bowl" :src="heroBowl" alt="" />
     </section>
     <section class="cm-catalog" :aria-busy="loading">
-        <!-- TODO(ECA-12): Kenneth confirms "Shop all" (Figma, not in DESIGN.md → Copy). -->
         <h2 class="h-anton cm-catalog-title">Shop all</h2>
         <p v-if="error" class="cm-error" role="alert">{{ error }}</p>
         <div v-else-if="products.length" class="cm-product-grid">

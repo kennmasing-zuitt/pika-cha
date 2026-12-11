@@ -38,7 +38,6 @@
 
 <template>
     <section class="cm-product-page" :aria-busy="loading">
-        <!-- TODO(ECA-12): Kenneth confirms "Back to shop" (Figma, not in DESIGN.md → Copy). -->
         <RouterLink class="label cm-back" :to="{ name: 'Home' }">
             <span aria-hidden="true">←</span> Back to shop
         </RouterLink>
@@ -51,7 +50,6 @@
                 <p class="price cm-product-price">{{ formatPrice(product.price) }}</p>
                 <!-- TODO(S72-01): Add to cart for shoppers. Admins never get a cart. -->
                 <div v-if="auth.role === 'guest'" class="cm-guest-block">
-                    <!-- TODO(ECA-12): Kenneth confirms "Log in" (Jira: a Log in button; Figma: "Log in to buy"). -->
                     <RouterLink class="btn btn-primary" :to="{ name: 'Login' }">Log in</RouterLink>
                     <p class="text-muted-cm">You need an account to add to cart.</p>
                 </div>

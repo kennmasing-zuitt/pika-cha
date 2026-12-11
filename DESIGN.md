@@ -370,6 +370,9 @@ Keep text minimal: layout explains the action. Approved lines:
 - Empty cart: "Nothing in the bowl yet" + "Your cart is empty."
 - Order placed: "Thank you. Your matcha is on its way."
 - Footer only: "Matcha from Uji and Kyoto. Shipped worldwide."
+- Register button: "Create account"; under the form: "Already have an account? Log in".
+- Catalog heading: "Shop all". Product page: "Back to shop" link; guest button "Log in".
+  (Approved by Kenneth 2026-12-11.)
 
 Don't add counts ("6 matcha", "7 products · 6 active"), repeated taglines or
 helper text beyond these. Field labels and error messages are always allowed.

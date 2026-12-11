@@ -7,6 +7,7 @@ const valid = {
     email: "ada@example.com",
     mobileNo: "09171234567",
     password: "abcdefgh",
+    passwordConfirm: "abcdefgh",
 };
 
 describe("validateRegister", () => {
@@ -27,9 +28,9 @@ describe("validateRegister", () => {
     });
 
     it("rejects a password of 7 characters and accepts 8", () => {
-        expect(validateRegister({ ...valid, password: "abcdefg" })).toEqual({
-            password: MESSAGES.password,
-        });
+        expect(
+            validateRegister({ ...valid, password: "abcdefg", passwordConfirm: "abcdefg" }),
+        ).toEqual({ password: MESSAGES.password });
         expect(validateRegister({ ...valid, password: "abcdefgh" })).toEqual({});
     });
 
@@ -40,10 +41,20 @@ describe("validateRegister", () => {
             email: "  ",
             mobileNo: "",
             password: "",
+            passwordConfirm: "",
         });
         expect(Object.keys(errors).sort()).toEqual(
-            ["email", "firstName", "lastName", "mobileNo", "password"].sort(),
+            ["email", "firstName", "lastName", "mobileNo", "password", "passwordConfirm"].sort(),
         );
+    });
+
+    it("asks for a confirm password that matches", () => {
+        expect(validateRegister({ ...valid, passwordConfirm: "abcdefgX" })).toEqual({
+            passwordConfirm: MESSAGES.passwordConfirm,
+        });
+        expect(validateRegister({ ...valid, passwordConfirm: "" })).toEqual({
+            passwordConfirm: MESSAGES.passwordConfirm,
+        });
     });
 
     it("leaves the email format to the server", () => {
