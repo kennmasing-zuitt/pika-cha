@@ -1,83 +1,83 @@
 /* Ceremonial Mischief — colour modes. Light is default; dark (Forest + leaf) via [data-theme="dark"] or OS preference. Values: DESIGN.md. */
-@import url('https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+JP:wght@300;400;500&family=Noto+Serif+JP:wght@900&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+JP:wght@300;400;500&family=Noto+Serif+JP:wght@900&display=swap");
 
 :root {
-  --primary: #345C36;
-  --on-primary: #F3EFE4;
-  --primary-deep: #1E3522;
-  --secondary: #E289B3;
-  --secondary-text: #A3346A;
-  --tertiary: #7DB53C;
-  --wash: #F7D0E1;
-  --neutral: #F3EFE4;
-  --surface: #FBF9F4;
-  --text: #1E3522;
-  --text-muted: #56664F;
-  --border: #D9D3C4;
-  --error: #A8321E;
-  --on-error: #FBF9F4;
-  --on-fill: #1E3522;          /* text on Sakura / Wash / Leaf fills */
-  --band: #1E3522;             /* footer */
-  --on-band: #F3EFE4;
-  --hero-heading: #345C36;     /* hero word, same in both themes */
-  --illustration-line: #345C36;
-  --illustration-rim: #F3EFE4;
-  --container-max: 1920px;
+    --primary: #345c36;
+    --on-primary: #f3efe4;
+    --primary-deep: #1e3522;
+    --secondary: #e289b3;
+    --secondary-text: #a3346a;
+    --tertiary: #7db53c;
+    --wash: #f7d0e1;
+    --neutral: #f3efe4;
+    --surface: #fbf9f4;
+    --text: #1e3522;
+    --text-muted: #56664f;
+    --border: #d9d3c4;
+    --error: #a8321e;
+    --on-error: #fbf9f4;
+    --on-fill: #1e3522; /* text on Sakura / Wash / Leaf fills */
+    --band: #1e3522; /* footer */
+    --on-band: #f3efe4;
+    --hero-heading: #345c36; /* hero word, same in both themes */
+    --illustration-line: #345c36;
+    --illustration-rim: #f3efe4;
+    --container-max: 1920px;
 
-  --font-heading: 'Anton', 'Arial Narrow', sans-serif;
-  --font-body: 'Noto Sans JP', system-ui, sans-serif;
-  --font-kanji: 'Noto Serif JP', serif;
+    --font-heading: "Anton", "Arial Narrow", sans-serif;
+    --font-body: "Noto Sans JP", system-ui, sans-serif;
+    --font-kanji: "Noto Serif JP", serif;
 
-  --rim: 0 0 0 3px var(--neutral), 0 0 0 5px var(--primary);
-  color-scheme: light;
+    --rim: 0 0 0 3px var(--neutral), 0 0 0 5px var(--primary);
+    color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --primary: #8CC04A;
-  --on-primary: #12201A;
-  --primary-deep: #A9D46E;
-  --secondary: #E289B3;
-  --secondary-text: #FFD6E7;
-  --tertiary: #8CC04A;
-  --wash: #85B837;
-  --neutral: #255B35;
-  --surface: #326E43;
-  --text: #F3EFE4;
-  --text-muted: #E0E8D8;
-  --border: #77A56A;
-  --error: #FFDCD3;
-  --on-error: #12201A;
-  --on-fill: #1E3522;
-  --band: #1C472A;
-  --on-band: #F3EFE4;
-  --hero-heading: #345C36;
-  --illustration-line: #345C36;
-  --illustration-rim: #F3EFE4;
-  color-scheme: dark;
+    --primary: #8cc04a;
+    --on-primary: #12201a;
+    --primary-deep: #a9d46e;
+    --secondary: #e289b3;
+    --secondary-text: #ffd6e7;
+    --tertiary: #8cc04a;
+    --wash: #85b837;
+    --neutral: #255b35;
+    --surface: #326e43;
+    --text: #f3efe4;
+    --text-muted: #e0e8d8;
+    --border: #77a56a;
+    --error: #ffdcd3;
+    --on-error: #12201a;
+    --on-fill: #1e3522;
+    --band: #1c472a;
+    --on-band: #f3efe4;
+    --hero-heading: #345c36;
+    --illustration-line: #345c36;
+    --illustration-rim: #f3efe4;
+    color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --primary: #8CC04A;
-    --on-primary: #12201A;
-    --primary-deep: #A9D46E;
-    --secondary: #E289B3;
-    --secondary-text: #FFD6E7;
-    --tertiary: #8CC04A;
-    --wash: #85B837;
-    --neutral: #255B35;
-    --surface: #326E43;
-    --text: #F3EFE4;
-    --text-muted: #E0E8D8;
-    --border: #77A56A;
-    --error: #FFDCD3;
-    --on-error: #12201A;
-    --on-fill: #1E3522;
-    --band: #1C472A;
-    --on-band: #F3EFE4;
-    --hero-heading: #345C36;
-    --illustration-line: #345C36;
-    --illustration-rim: #F3EFE4;
-    color-scheme: dark;
-  }
+    :root:not([data-theme="light"]) {
+        --primary: #8cc04a;
+        --on-primary: #12201a;
+        --primary-deep: #a9d46e;
+        --secondary: #e289b3;
+        --secondary-text: #ffd6e7;
+        --tertiary: #8cc04a;
+        --wash: #85b837;
+        --neutral: #255b35;
+        --surface: #326e43;
+        --text: #f3efe4;
+        --text-muted: #e0e8d8;
+        --border: #77a56a;
+        --error: #ffdcd3;
+        --on-error: #12201a;
+        --on-fill: #1e3522;
+        --band: #1c472a;
+        --on-band: #f3efe4;
+        --hero-heading: #345c36;
+        --illustration-line: #345c36;
+        --illustration-rim: #f3efe4;
+        color-scheme: dark;
+    }
 }

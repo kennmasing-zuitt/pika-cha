@@ -1,0 +1,63 @@
+---
+name: verify-pc
+description: Use to prove a pika-cha client change works against the real local server (verify CLI).
+---
+
+# verify-pc
+
+`npm run verify` drives the built client in headless Chrome against a private local stack and saves
+proof (JSON and screenshots). Core: `scripts/verify/core.mjs` + `cli.mjs` (Hermes skill verify-core,
+version 1, copied unchanged). Project layer: `scripts/verify/project.mjs`, `stack.mjs`.
+
+## Launch
+
+Stop any dev server on :5173 first (`up` refuses when it is busy).
+
+    npm run verify -- up [--label name] [--no-build]
+
+`up` starts, as one process group: a private mongod (`.verify/mongo`), `npm run seed` and `npm start`
+in the read-only `pika-cha-server` checkout (default `../pika-cha-server`, or `PIKA_CHA_SERVER`;
+env vars only, no `.env` written there), two fixture products added through the admin API, then the
+client built into `.verify/dist` with `VITE_API_URL` pointing at that server and served by
+`vite preview` on http://localhost:5173. Needs Chrome (`CHROME_BIN` or `~/.cache/ms-playwright`) and
+mongod (`MONGOD_BIN` or `~/.local/opt/mongodb-*/bin/mongod`). The committed `dist/` is never touched.
+A failed `up` stops everything it started.
+
+## Doctor
+
+`npm run verify -- doctor` must print `"ok": true` before you trust a run. It checks processes,
+mongod port, the "API is now online" log line, both `Seeded` lines, `GET /products/active` 200, page
+origin, build freshness (source revision and a digest of `.verify/dist`), no `.env` in either repo
+and a clean server checkout. After editing `src/`, `doctor` fails until `down` + `up`.
+
+## Drive
+
+- `flow --list`; `flow smoke --width 390,1440`: home page, browser `GET /products/active` is 200,
+  list equals the API's names, approved copy, no sideways scroll, no console errors.
+- `flow notfound --width 390,1440`: unknown path `/nope`, h1 `404` inside `main`, nav and footer present,
+  not flush left, no sideways scroll.
+- `fit wide`: containers at most 1920px and centred at 1920 and 2560.
+- `api GET /products/active --expect 200`; `api GET /users/details --as admin|shopper`. Tokens and
+  password hashes are redacted. Seed logins are read from the server's `seed.js`, never printed.
+- `shot [path] [--width 390,1440]`, `text [selector]`, `eval <js>`, `go <path>`, `reset`.
+- Use `localhost`, never `127.0.0.1`: the server's CORS allows only http://localhost:5173 and :8000.
+
+## Evidence
+
+Screenshots go to `.verify/evidence/<label>/` and survive `down`. Redirect command output to the
+ticket's `verify/` folder.
+
+## Cleanup
+
+`npm run verify -- down [--dry-run]` stops the groups `up` recorded (by pid group, never by name).
+Check with `ps -eo pid,args | grep pika-cha`.
+
+## Helpers
+
+Add a flow: an entry in `flows` in `project.mjs` (`run(page, { width, state, shot })` returns
+`{ ok, checks }`). Add a route: a row in `features/README.md` and a `tour`/flow stop.
+
+## Keep it current
+
+One row per router path in `features/README.md` (`src/router/index.js`). Every proof line comes from
+a run, not from a ticket title. Core files change in the Hermes skill first, then are copied here.

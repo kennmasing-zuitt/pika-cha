@@ -12,16 +12,16 @@ Built from [`DESIGN.md`](../../DESIGN.md), which stays the source of truth. If t
 - **Foundations:** colour swatches, type specimens, spacing scale and the core rules.
 - **Components:** Button, Text Button, Chip, Tempo Marks, Stat Block, Section Label, Input, Checkbox, Event Row, Waveform, Stage Light, Light Study, Grain, Brand, Nav Bar, Footer, Auth Tabs.
 - **Screens:**
-  - Landing: desktop 1440, mobile 390
-  - Sign in / Register: Sign in, Register and Sign in with an error state on desktop 1440; Sign in and Register on mobile 390
-  - Not Found: desktop 1440, mobile 390
+    - Landing: desktop 1440, mobile 390
+    - Sign in / Register: Sign in, Register and Sign in with an error state on desktop 1440; Sign in and Register on mobile 390
+    - Not Found: desktop 1440, mobile 390
 
 ## Tokens
 
 - **Variables:** one collection, `Amplified Hollow`, with a single mode (`Dark`):
-  - `color/*`: 12 colours
-  - `spacing/*`: 10 sizes
-  - `radius/*`: 2 sizes
+    - `color/*`: 12 colours
+    - `spacing/*`: 10 sizes
+    - `radius/*`: 2 sizes
 - **Code names:** each variable's WEB code syntax is the matching CSS variable in [`tokens/theme.css`](tokens/theme.css), e.g. `var(--color-primary)`.
 - **Text styles:** 11, named after the `DESIGN.md` typography tokens (`display-xl` … `button`).
 - **Audit:** every solid fill and stroke on the Cover, Foundations, Components and Screens pages is bound to a variable. There are no drop shadows and no rounded corners.

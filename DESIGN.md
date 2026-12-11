@@ -1,197 +1,197 @@
 ---
 version: alpha
 name: Ceremonial Mischief
-brand: Pika Cha  # temporary shop name, pending partner decision
+brand: Pika Cha # temporary shop name, pending partner decision
 description: >-
-  E-commerce design system for Pika Cha (temporary brand name), a shop selling high-grade matcha sourced from
-  Uji and Kyoto. Woodblock-ink illustration, sakura-pink fields and rice-paper
-  cream; a tea ceremony performed with a grin. Light and dark (Forest + leaf)
-  are both MVP themes; dark values live in the Colors section and theme.css.
-  Approved screens: docs/design/figma.md.
+    E-commerce design system for Pika Cha (temporary brand name), a shop selling high-grade matcha sourced from
+    Uji and Kyoto. Woodblock-ink illustration, sakura-pink fields and rice-paper
+    cream; a tea ceremony performed with a grin. Light and dark (Forest + leaf)
+    are both MVP themes; dark values live in the Colors section and theme.css.
+    Approved screens: docs/design/figma.md.
 colors:
-  primary: "#345C36"
-  on-primary: "#F3EFE4"
-  primary-deep: "#1E3522"
-  secondary: "#E289B3"
-  secondary-text: "#A3346A"
-  tertiary: "#7DB53C"
-  wash: "#F7D0E1"
-  neutral: "#F3EFE4"
-  surface: "#FBF9F4"
-  text: "#1E3522"
-  text-muted: "#56664F"
-  border: "#D9D3C4"
-  error: "#A8321E"
-  on-error: "#FBF9F4"
-  on-fill: "#1E3522"
-  band: "#1E3522"
-  on-band: "#F3EFE4"
-  hero-heading: "#345C36"
+    primary: "#345C36"
+    on-primary: "#F3EFE4"
+    primary-deep: "#1E3522"
+    secondary: "#E289B3"
+    secondary-text: "#A3346A"
+    tertiary: "#7DB53C"
+    wash: "#F7D0E1"
+    neutral: "#F3EFE4"
+    surface: "#FBF9F4"
+    text: "#1E3522"
+    text-muted: "#56664F"
+    border: "#D9D3C4"
+    error: "#A8321E"
+    on-error: "#FBF9F4"
+    on-fill: "#1E3522"
+    band: "#1E3522"
+    on-band: "#F3EFE4"
+    hero-heading: "#345C36"
 typography:
-  display:
-    fontFamily: Anton
-    fontSize: 7.5rem
-    fontWeight: 400
-    lineHeight: 0.9
-    letterSpacing: "0.005em"
-  h1:
-    fontFamily: Anton
-    fontSize: 4rem
-    fontWeight: 400
-    lineHeight: 0.95
-    letterSpacing: "0.01em"
-  h2:
-    fontFamily: Anton
-    fontSize: 2.5rem
-    fontWeight: 400
-    lineHeight: 1
-    letterSpacing: "0.01em"
-  h3:
-    fontFamily: Anton
-    fontSize: 1.5rem
-    fontWeight: 400
-    lineHeight: 1.1
-    letterSpacing: "0.02em"
-  body-lg:
-    fontFamily: Noto Sans JP
-    fontSize: 1.125rem
-    fontWeight: 300
-    lineHeight: 1.6
-  body-md:
-    fontFamily: Noto Sans JP
-    fontSize: 1rem
-    fontWeight: 400
-    lineHeight: 1.6
-  body-sm:
-    fontFamily: Noto Sans JP
-    fontSize: 0.875rem
-    fontWeight: 400
-    lineHeight: 1.5
-  label:
-    fontFamily: Noto Sans JP
-    fontSize: 0.75rem
-    fontWeight: 500
-    lineHeight: 1.2
-    letterSpacing: "0.14em"
-  price:
-    fontFamily: Noto Sans JP
-    fontSize: 1.25rem
-    fontWeight: 500
-    lineHeight: 1.2
-    fontFeature: "'tnum' 1"
-  kanji:
-    fontFamily: Noto Serif JP
-    fontSize: 2rem
-    fontWeight: 900
-    lineHeight: 1.15
+    display:
+        fontFamily: Anton
+        fontSize: 7.5rem
+        fontWeight: 400
+        lineHeight: 0.9
+        letterSpacing: "0.005em"
+    h1:
+        fontFamily: Anton
+        fontSize: 4rem
+        fontWeight: 400
+        lineHeight: 0.95
+        letterSpacing: "0.01em"
+    h2:
+        fontFamily: Anton
+        fontSize: 2.5rem
+        fontWeight: 400
+        lineHeight: 1
+        letterSpacing: "0.01em"
+    h3:
+        fontFamily: Anton
+        fontSize: 1.5rem
+        fontWeight: 400
+        lineHeight: 1.1
+        letterSpacing: "0.02em"
+    body-lg:
+        fontFamily: Noto Sans JP
+        fontSize: 1.125rem
+        fontWeight: 300
+        lineHeight: 1.6
+    body-md:
+        fontFamily: Noto Sans JP
+        fontSize: 1rem
+        fontWeight: 400
+        lineHeight: 1.6
+    body-sm:
+        fontFamily: Noto Sans JP
+        fontSize: 0.875rem
+        fontWeight: 400
+        lineHeight: 1.5
+    label:
+        fontFamily: Noto Sans JP
+        fontSize: 0.75rem
+        fontWeight: 500
+        lineHeight: 1.2
+        letterSpacing: "0.14em"
+    price:
+        fontFamily: Noto Sans JP
+        fontSize: 1.25rem
+        fontWeight: 500
+        lineHeight: 1.2
+        fontFeature: "'tnum' 1"
+    kanji:
+        fontFamily: Noto Serif JP
+        fontSize: 2rem
+        fontWeight: 900
+        lineHeight: 1.15
 rounded:
-  sm: 8px
-  md: 14px
-  lg: 24px
-  xl: 36px
-  full: 999px
+    sm: 8px
+    md: 14px
+    lg: 24px
+    xl: 36px
+    full: 999px
 spacing:
-  xs: 4px
-  sm: 8px
-  md: 16px
-  lg: 24px
-  xl: 40px
-  2xl: 64px
-  3xl: 112px
+    xs: 4px
+    sm: 8px
+    md: 16px
+    lg: 24px
+    xl: 40px
+    2xl: 64px
+    3xl: 112px
 components:
-  button-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
-    typography: "{typography.label}"
-    rounded: "{rounded.full}"
-    padding: 16px 28px
-    height: 52px
-  button-primary-hover:
-    backgroundColor: "{colors.primary-deep}"
-    textColor: "{colors.on-primary}"
-  button-secondary:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.primary}"
-    typography: "{typography.label}"
-    rounded: "{rounded.full}"
-    padding: 16px 28px
-    height: 52px
-  button-secondary-hover:
-    backgroundColor: "{colors.wash}"
-    textColor: "{colors.primary-deep}"
-  page:
-    backgroundColor: "{colors.neutral}"
-    textColor: "{colors.text}"
-    typography: "{typography.body-md}"
-  hero-band:
-    backgroundColor: "{colors.secondary}"
-    textColor: "{colors.hero-heading}"
-    typography: "{typography.display}"
-    rounded: "{rounded.xl}"
-    padding: 64px
-  product-card:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.lg}"
-    padding: 20px
-  product-card-image:
-    backgroundColor: "{colors.wash}"
-    rounded: "{rounded.md}"
-  price-tag:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.primary-deep}"
-    typography: "{typography.price}"
-  grade-badge:
-    backgroundColor: "{colors.tertiary}"
-    textColor: "{colors.primary-deep}"
-    typography: "{typography.label}"
-    rounded: "{rounded.full}"
-    padding: 6px 12px
-  origin-highlight:
-    backgroundColor: "{colors.wash}"
-    textColor: "{colors.primary-deep}"
-    typography: "{typography.label}"
-    rounded: "{rounded.sm}"
-    padding: 4px 8px
-  origin-kanji:
-    backgroundColor: "{colors.neutral}"
-    textColor: "{colors.primary}"
-    typography: "{typography.kanji}"
-  sale-label:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.secondary-text}"
-    typography: "{typography.label}"
-  text-muted:
-    backgroundColor: "{colors.neutral}"
-    textColor: "{colors.text-muted}"
-    typography: "{typography.body-sm}"
-  input:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.text}"
-    typography: "{typography.body-md}"
-    rounded: "{rounded.md}"
-    padding: 14px 16px
-    height: 52px
-  divider:
-    backgroundColor: "{colors.border}"
-    textColor: "{colors.text}"
-    height: 1px
-  error-banner:
-    backgroundColor: "{colors.error}"
-    textColor: "{colors.on-error}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.md}"
-    padding: 12px 16px
-  cart-count:
-    backgroundColor: "{colors.secondary}"
-    textColor: "{colors.on-fill}"
-    typography: "{typography.label}"
-    rounded: "{rounded.full}"
-    size: 22px
-  footer:
-    backgroundColor: "{colors.band}"
-    textColor: "{colors.on-band}"
-    typography: "{typography.body-sm}"
+    button-primary:
+        backgroundColor: "{colors.primary}"
+        textColor: "{colors.on-primary}"
+        typography: "{typography.label}"
+        rounded: "{rounded.full}"
+        padding: 16px 28px
+        height: 52px
+    button-primary-hover:
+        backgroundColor: "{colors.primary-deep}"
+        textColor: "{colors.on-primary}"
+    button-secondary:
+        backgroundColor: "{colors.surface}"
+        textColor: "{colors.primary}"
+        typography: "{typography.label}"
+        rounded: "{rounded.full}"
+        padding: 16px 28px
+        height: 52px
+    button-secondary-hover:
+        backgroundColor: "{colors.wash}"
+        textColor: "{colors.primary-deep}"
+    page:
+        backgroundColor: "{colors.neutral}"
+        textColor: "{colors.text}"
+        typography: "{typography.body-md}"
+    hero-band:
+        backgroundColor: "{colors.secondary}"
+        textColor: "{colors.hero-heading}"
+        typography: "{typography.display}"
+        rounded: "{rounded.xl}"
+        padding: 64px
+    product-card:
+        backgroundColor: "{colors.surface}"
+        textColor: "{colors.text}"
+        rounded: "{rounded.lg}"
+        padding: 20px
+    product-card-image:
+        backgroundColor: "{colors.wash}"
+        rounded: "{rounded.md}"
+    price-tag:
+        backgroundColor: "{colors.surface}"
+        textColor: "{colors.primary-deep}"
+        typography: "{typography.price}"
+    grade-badge:
+        backgroundColor: "{colors.tertiary}"
+        textColor: "{colors.primary-deep}"
+        typography: "{typography.label}"
+        rounded: "{rounded.full}"
+        padding: 6px 12px
+    origin-highlight:
+        backgroundColor: "{colors.wash}"
+        textColor: "{colors.primary-deep}"
+        typography: "{typography.label}"
+        rounded: "{rounded.sm}"
+        padding: 4px 8px
+    origin-kanji:
+        backgroundColor: "{colors.neutral}"
+        textColor: "{colors.primary}"
+        typography: "{typography.kanji}"
+    sale-label:
+        backgroundColor: "{colors.surface}"
+        textColor: "{colors.secondary-text}"
+        typography: "{typography.label}"
+    text-muted:
+        backgroundColor: "{colors.neutral}"
+        textColor: "{colors.text-muted}"
+        typography: "{typography.body-sm}"
+    input:
+        backgroundColor: "{colors.surface}"
+        textColor: "{colors.text}"
+        typography: "{typography.body-md}"
+        rounded: "{rounded.md}"
+        padding: 14px 16px
+        height: 52px
+    divider:
+        backgroundColor: "{colors.border}"
+        textColor: "{colors.text}"
+        height: 1px
+    error-banner:
+        backgroundColor: "{colors.error}"
+        textColor: "{colors.on-error}"
+        typography: "{typography.body-sm}"
+        rounded: "{rounded.md}"
+        padding: 12px 16px
+    cart-count:
+        backgroundColor: "{colors.secondary}"
+        textColor: "{colors.on-fill}"
+        typography: "{typography.label}"
+        rounded: "{rounded.full}"
+        size: 22px
+    footer:
+        backgroundColor: "{colors.band}"
+        textColor: "{colors.on-band}"
+        typography: "{typography.body-sm}"
 ---
 
 ## Overview
@@ -255,26 +255,26 @@ Same token names. The night version is **green, not black**: a forest page,
 lighter forest cards, leaf-green image wells, and the Sakura hero kept as the
 anchor that links both themes. Pick B of the round-1 comparison.
 
-| Token | Dark value | Check |
-| --- | --- | --- |
-| `neutral` (page) | **#255B35** | text 6.96:1 |
-| `surface` (cards, inputs) | **#326E43** | text 5.30:1 |
-| `wash` (image wells) | **#85B837** | on-fill 5.61:1 |
-| `text` | **#F3EFE4** | see above |
-| `text-muted` | **#E0E8D8** | 6.36:1 page, 4.85:1 surface |
-| `primary` (action fill) | **#8CC04A** | on-primary 7.82:1 |
-| `on-primary` | **#12201A** | |
-| `primary-deep` (hover) | **#A9D46E** | on-primary 9.89:1 |
-| `secondary` (Sakura) | **#E289B3** | unchanged from light |
-| `secondary-text` | **#FFD6E7** | 6.10:1 page, 4.65:1 surface |
-| `tertiary` | **#8CC04A** | |
-| `border` | **#77A56A** | decorative hairline |
-| `error` | **#FFDCD3** | 6.26:1 page, 4.77:1 surface |
-| `on-error` | **#12201A** | 13.17:1 on error |
-| `on-fill` | **#1E3522** | Sakura 5.33:1, Leaf 5.61:1 |
-| `band` (footer) | **#1C472A** | on-band 9.21:1 |
-| `on-band` | **#F3EFE4** | |
-| `hero-heading` | **#345C36** | same as light |
+| Token                     | Dark value  | Check                       |
+| ------------------------- | ----------- | --------------------------- |
+| `neutral` (page)          | **#255B35** | text 6.96:1                 |
+| `surface` (cards, inputs) | **#326E43** | text 5.30:1                 |
+| `wash` (image wells)      | **#85B837** | on-fill 5.61:1              |
+| `text`                    | **#F3EFE4** | see above                   |
+| `text-muted`              | **#E0E8D8** | 6.36:1 page, 4.85:1 surface |
+| `primary` (action fill)   | **#8CC04A** | on-primary 7.82:1           |
+| `on-primary`              | **#12201A** |                             |
+| `primary-deep` (hover)    | **#A9D46E** | on-primary 9.89:1           |
+| `secondary` (Sakura)      | **#E289B3** | unchanged from light        |
+| `secondary-text`          | **#FFD6E7** | 6.10:1 page, 4.65:1 surface |
+| `tertiary`                | **#8CC04A** |                             |
+| `border`                  | **#77A56A** | decorative hairline         |
+| `error`                   | **#FFDCD3** | 6.26:1 page, 4.77:1 surface |
+| `on-error`                | **#12201A** | 13.17:1 on error            |
+| `on-fill`                 | **#1E3522** | Sakura 5.33:1, Leaf 5.61:1  |
+| `band` (footer)           | **#1C472A** | on-band 9.21:1              |
+| `on-band`                 | **#F3EFE4** |                             |
+| `hero-heading`            | **#345C36** | same as light               |
 
 Rules for dark mode:
 
