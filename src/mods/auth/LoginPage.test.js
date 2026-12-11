@@ -130,7 +130,7 @@ describe("LoginPage", () => {
         await fill(wrapper, "admin@mail.com");
         await submit(wrapper);
         expect(router.currentRoute.value.path).toBe("/admin");
-        expect(wrapper.find("h1").text()).toBe("Dashboard");
+        expect(wrapper.find("h1").text()).toBe("Products");
     });
 
     it("shows the success notice after Register, and hides it on submit", async () => {

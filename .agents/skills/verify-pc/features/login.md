@@ -4,7 +4,7 @@
 
 - `/login`: Email and Password, one "Log in" button, "New here? Register". Empty fields show "Enter your email." / "Enter your password." and send nothing.
 - Server answers: 401 and 404 both show the banner "Email or password is wrong." (no token saved, values kept); 400 and other errors show the server's text.
-- 200: token saved in `localStorage.token`, `GET /users/details` loads the user; shopper goes to `/`, admin to `/admin` (placeholder heading "Dashboard", `TODO(ECA-14)`).
+- 200: token saved in `localStorage.token`, `GET /users/details` loads the user; shopper goes to `/`, admin to `/admin` (the products list, h1 "Products", see admin-products.md).
 - Reload: the saved token is checked once per page load (`auth.restore()` in the router guard). 401/403/404 clear it; other errors keep it.
 - `/login?registered=1`: success notice (`data-state="registered"`, `role=status`), hidden on submit.
 - Nav per role (theme toggle always last): guest Shop / Log in / Register; shopper Shop / Cart / Log out; admin Shop / Dashboard / Log out. Brand "Pika Cha" + 抹茶.
@@ -21,7 +21,7 @@ Click Log in in the nav, or finish Register. Log out is the last link of the sho
 
 ## What proves it works
 
-- `flow login`: browser sees 401 (wrong password), 404 (unknown email), 400 (no "@"); 200 plus details 200 for the seeded shopper (lands on `/`) and admin (lands on `/admin`, h1 "Dashboard"); a token fetched from the page returns the seeded email and the right `isAdmin` from the server; reload keeps path, token and nav; Log out gives `/login`, token null and the guest nav; guest on `/admin` ends on `/login`, shopper on `/`; error and success banners use their own token colours in both themes; two columns and a 480px form column at 1440 and 2560, stacked with a 180px art banner at 390; three 1920-capped containers at 2560.
+- `flow login`: browser sees 401 (wrong password), 404 (unknown email), 400 (no "@"); 200 plus details 200 for the seeded shopper (lands on `/`) and admin (lands on `/admin`, h1 "Products"); a token fetched from the page returns the seeded email and the right `isAdmin` from the server; reload keeps path, token and nav; Log out gives `/login`, token null and the guest nav; guest on `/admin` ends on `/login`, shopper on `/`; error and success banners use their own token colours in both themes; two columns and a 480px form column at 1440 and 2560, stacked with a 180px art banner at 390; three 1920-capped containers at 2560.
 
 ## Gotchas
 

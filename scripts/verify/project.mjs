@@ -738,6 +738,391 @@ const flows = {
             }
         },
     },
+    "admin-products": {
+        about: "Admin Products list against the local server: admin API makes two active products and one archived product; /admin (seed admin) lists exactly GET /products/all (active and inactive, same order and count), each row's name, description, USD price and Active/Inactive chip equal the API, table with NAME/DESCRIPTION/PRICE/STATUS at 1440, cards without a header at 390, Description column gone at 800, no sideways scroll, surface and chip colours are theme tokens; seeded shopper on /admin lands on / and the API answers 403; a 403 from the page's own GET /products/all sends the user to /; light and dark.",
+        async run(page, { width, state, shot }) {
+            const checks = [];
+            const screenshots = [];
+            const base = apiBase();
+            const net = await watchNetwork(state);
+            const at = (path) => new URL(path, BASE).href;
+            const q = (value) => JSON.stringify(value);
+            const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+            const rgb = (hex) =>
+                `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+            const COLOURS = {
+                light: { surface: "#fbf9f4", chip: "#7db53c", border: "#d9d3c4", muted: "#56664f" },
+                dark: { surface: "#326e43", chip: "#8cc04a", border: "#77a56a", muted: "#e0e8d8" },
+            };
+            const ON_FILL = "#1e3522";
+            const json = (res) => res.json();
+            const tokenFor = async (role) => {
+                const res = await fetch(`${base}/users/login`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(seedLogin(role)),
+                });
+                return { status: res.status, token: (await res.json()).access };
+            };
+            const admin = await tokenFor("admin");
+            const shopper = await tokenFor("shopper");
+            const call = (method, path, token, body) =>
+                fetch(`${base}${path}`, {
+                    method,
+                    headers: {
+                        "Content-Type": "application/json",
+                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                    body: body ? JSON.stringify(body) : undefined,
+                });
+            const mark = randomBytes(3).toString("hex");
+            const made = [];
+            const make = async (letter, price) => {
+                const res = await call("POST", "/products", admin.token, {
+                    name: `ECA-15 ${letter} ${mark}`,
+                    description: `ECA-15 description ${letter} ${mark}`,
+                    price,
+                });
+                const product = await res.json();
+                made.push(product);
+                return { status: res.status, product };
+            };
+            const open = async (path, ready) => {
+                await page.navigate(at(path));
+                await page.waitFor(ready, 15000);
+                await settle(page);
+            };
+            const rowsFacts = () =>
+                page.run(`[...document.querySelectorAll(".cm-admin-table tbody tr")].map((row) => {
+                    const r = row.getBoundingClientRect();
+                    const chip = row.querySelector(".cm-chip");
+                    const c = chip.getBoundingClientRect();
+                    return {
+                        name: row.querySelector(".cm-admin-name").textContent.trim(),
+                        description: row.querySelector(".cm-admin-description").textContent.trim(),
+                        price: row.querySelector(".cm-admin-price").textContent.trim(),
+                        chip: chip.textContent.trim(),
+                        chipClass: chip.className,
+                        chipBg: getComputedStyle(chip).backgroundColor,
+                        chipColor: getComputedStyle(chip).color,
+                        chipBorder: getComputedStyle(chip).borderTopColor,
+                        display: getComputedStyle(row).display,
+                        rowBg: getComputedStyle(row).backgroundColor,
+                        left: Math.round(r.left), top: Math.round(r.top),
+                        width: Math.round(r.width), height: Math.round(r.height),
+                        chipInside: c.left >= r.left - 1 && c.right <= r.right + 1 && c.top >= r.top - 1 && c.bottom <= r.bottom + 1,
+                    };
+                })`);
+            const overflowNow = () =>
+                page.run(
+                    `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
+                );
+
+            try {
+                const a = await make("A", 1234.5);
+                const b = await make("B", 0);
+                const c = await make("C", 99);
+                const archived = await call(
+                    "PATCH",
+                    `/products/${c.product._id}/archive`,
+                    admin.token,
+                );
+                checks.push({
+                    check: "admin API: two products created (201), a third created and archived (200)",
+                    ok:
+                        admin.status === 200 &&
+                        a.status === 201 &&
+                        b.status === 201 &&
+                        c.status === 201 &&
+                        archived.status === 200,
+                    detail: `login ${admin.status}, create ${a.status}/${b.status}/${c.status}, archive ${archived.status}`,
+                });
+                const noToken = await call("GET", "/products/all");
+                const asShopper = await call("GET", "/products/all", shopper.token);
+                checks.push({
+                    check: "API: GET /products/all is 401 without a token and 403 for the seed shopper",
+                    ok:
+                        noToken.status === 401 &&
+                        shopper.status === 200 &&
+                        asShopper.status === 403 &&
+                        (await json(asShopper)).message === "Action Forbidden",
+                    detail: `${noToken.status} / ${asShopper.status}`,
+                });
+
+                for (const theme of ["light", "dark"]) {
+                    const check = (name, ok, detail) =>
+                        checks.push({ check: `${theme}: ${name}`, ok, detail });
+                    const want = COLOURS[theme];
+
+                    await page.navigate(BASE);
+                    await page.run(
+                        `localStorage.clear(); localStorage.setItem("theme", "${theme}"); localStorage.setItem("token", ${q(admin.token)})`,
+                    );
+                    const errorsBefore = page.consoleErrors.length;
+                    const seen = net.responses.length;
+                    await open("/admin", ".cm-admin-table");
+                    await page.waitFor(".cm-admin-table tbody tr", 15000);
+
+                    // AC1: exactly the API's list, active and inactive.
+                    const listRes = await call("GET", "/products/all", admin.token);
+                    const list = await json(listRes);
+                    const seenCall = net.responses
+                        .slice(seen)
+                        .find((r) => r.url === `${base}/products/all` && r.type !== "Preflight");
+                    check(
+                        "admin API GET /products/all is 200 and the browser's own call is 200",
+                        listRes.status === 200 && seenCall?.status === 200,
+                        `api ${listRes.status}, browser ${seenCall?.status ?? "no call seen"}`,
+                    );
+                    const rows = await rowsFacts();
+                    check(
+                        "rows are exactly the API's products (same set, same order, same count)",
+                        JSON.stringify(rows.map((r) => r.name)) ===
+                            JSON.stringify(list.map((p) => p.name)) && rows.length >= 3,
+                        `${rows.length} rows, API ${list.length}`,
+                    );
+                    const byName = new Map(rows.map((r) => [r.name, r]));
+                    check(
+                        "both active products and the archived one are listed",
+                        byName.has(a.product.name) &&
+                            byName.has(b.product.name) &&
+                            byName.has(c.product.name),
+                        `${a.product.name}, ${b.product.name}, ${c.product.name}`,
+                    );
+
+                    // AC2 + AC5: chip, name, description, price per row, from the API.
+                    const mismatches = rows.flatMap((r, i) => {
+                        const p = list[i];
+                        const same =
+                            r.name === p.name &&
+                            r.description === p.description &&
+                            r.price === usd.format(p.price) &&
+                            r.chip === (p.isActive ? "Active" : "Inactive") &&
+                            r.chipClass.includes(
+                                p.isActive ? "cm-chip-active" : "cm-chip-inactive",
+                            );
+                        return same ? [] : [`${i}: ${JSON.stringify(r)}`];
+                    });
+                    check(
+                        "every row's name, description, USD price and chip equal the API",
+                        mismatches.length === 0,
+                        mismatches[0] ??
+                            `${rows.length} rows match; ${a.product.name} ${usd.format(1234.5)}, ${b.product.name} ${usd.format(0)}`,
+                    );
+                    check(
+                        "the live products show Active and the archived one shows Inactive",
+                        byName.get(a.product.name)?.chip === "Active" &&
+                            byName.get(b.product.name)?.chip === "Active" &&
+                            byName.get(c.product.name)?.chip === "Inactive",
+                        [a, b, c].map((x) => byName.get(x.product.name)?.chip).join("/"),
+                    );
+
+                    // AC4: layout per width.
+                    const layout = await page.run(`(() => {
+                        const head = document.querySelector(".cm-admin-table thead");
+                        const table = document.querySelector(".cm-admin-table");
+                        return {
+                            h1: document.querySelector("main h1").textContent.trim(),
+                            h1Color: getComputedStyle(document.querySelector("main h1")).color,
+                            headDisplay: getComputedStyle(head).display,
+                            headers: [...head.querySelectorAll("th")].filter((th) => getComputedStyle(th).display !== "none").map((th) => th.innerText.trim()),
+                            tableBg: getComputedStyle(table).backgroundColor,
+                            tableRadius: getComputedStyle(table).borderTopLeftRadius,
+                            roles: [table.getAttribute("role"), table.querySelector("tbody tr").getAttribute("role"), table.querySelector("tbody td").getAttribute("role")],
+                            actions: [...document.querySelectorAll("main button, main a, main input")].length,
+                        };
+                    })()`);
+                    check("h1 is Products", layout.h1 === "Products", layout.h1);
+                    check(
+                        "table, row and cell keep their ARIA roles",
+                        layout.roles.join("/") === "table/row/cell",
+                        layout.roles.join("/"),
+                    );
+                    check(
+                        "no button, link or field in the list (read-only; ADD, EDIT and the switch are ECA-14/16/17)",
+                        layout.actions === 0,
+                        `${layout.actions} controls in main`,
+                    );
+                    if (width >= 768) {
+                        check(
+                            "header row shows NAME / DESCRIPTION / PRICE / STATUS (Description from 1024)",
+                            JSON.stringify(layout.headers) ===
+                                JSON.stringify(
+                                    width >= 1024
+                                        ? ["NAME", "DESCRIPTION", "PRICE", "STATUS"]
+                                        : ["NAME", "PRICE", "STATUS"],
+                                ),
+                            layout.headers.join(" / "),
+                        );
+                        check(
+                            "rows are table rows inside a rounded panel in the surface colour",
+                            rows.every((r) => r.display === "table-row") &&
+                                layout.tableBg === rgb(want.surface) &&
+                                parseFloat(layout.tableRadius) >= 14,
+                            `row ${rows[0].display}, panel ${layout.tableBg}, radius ${layout.tableRadius}`,
+                        );
+                    } else {
+                        check(
+                            "no table header; one card per row, stacked, same width, chip inside the card",
+                            layout.headDisplay === "none" &&
+                                rows.every((r) => r.display === "block") &&
+                                rows.every(
+                                    (r, i) =>
+                                        i === 0 || r.top >= rows[i - 1].top + rows[i - 1].height,
+                                ) &&
+                                rows.every(
+                                    (r) => r.left === rows[0].left && r.width === rows[0].width,
+                                ) &&
+                                rows.every((r) => r.chipInside),
+                            `head ${layout.headDisplay}, row ${rows[0].display}, card ${rows[0].width}x${rows[0].height}`,
+                        );
+                        check(
+                            "cards use the surface colour",
+                            rows.every((r) => r.rowBg === rgb(want.surface)),
+                            rows[0].rowBg,
+                        );
+                    }
+
+                    // AC7: chip colours are the tokens.
+                    const live = byName.get(a.product.name);
+                    const dead = byName.get(c.product.name);
+                    check(
+                        `Active chip is --tertiary ${want.chip} with --on-fill text`,
+                        live.chipBg === rgb(want.chip) && live.chipColor === rgb(ON_FILL),
+                        `${live.chipBg} on ${live.chipColor}`,
+                    );
+                    check(
+                        "Inactive chip is outlined: --border line, --text-muted text, no fill",
+                        dead.chipBorder === rgb(want.border) &&
+                            dead.chipColor === rgb(want.muted) &&
+                            dead.chipBg === "rgba(0, 0, 0, 0)",
+                        `${dead.chipBorder}, ${dead.chipColor}, ${dead.chipBg}`,
+                    );
+                    check(
+                        "h1 is --primary",
+                        layout.h1Color === (theme === "dark" ? rgb("#8cc04a") : rgb("#345c36")),
+                        layout.h1Color,
+                    );
+                    check(
+                        "no horizontal scroll",
+                        (await overflowNow()) <= 0,
+                        `${await overflowNow()}px`,
+                    );
+                    check(
+                        "no console errors on the list",
+                        page.consoleErrors.length === errorsBefore,
+                        page.consoleErrors.slice(errorsBefore, errorsBefore + 3).join(" | ") ||
+                            "none",
+                    );
+                    screenshots.push(
+                        await shot(`admin-products-${theme}-${width}`, { full: true }),
+                    );
+
+                    // AC4: the Description column drops between 768 and 1023 and is back at 1024.
+                    if (theme === "light") {
+                        for (const extra of [800, 1024]) {
+                            await page.setWidth(extra);
+                            await settle(page);
+                            const cols = await page.run(`({
+                                heads: [...document.querySelectorAll(".cm-admin-table thead th")].filter((th) => getComputedStyle(th).display !== "none").map((th) => th.innerText.trim()),
+                                cells: getComputedStyle(document.querySelector(".cm-admin-description")).display,
+                                scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                            })`);
+                            const wide = extra >= 1024;
+                            check(
+                                `at ${extra}: Description column ${wide ? "shown" : "hidden"}, header and cells together, no sideways scroll`,
+                                cols.heads.includes("DESCRIPTION") === wide &&
+                                    (cols.cells !== "none") === wide &&
+                                    cols.scroll <= 0,
+                                `${cols.heads.join(" / ")}; cell ${cols.cells}; scroll ${cols.scroll}`,
+                            );
+                        }
+                        await page.setWidth(width);
+                        await settle(page);
+                    }
+                }
+
+                // AC3: a shopper on /admin lands on the shop; the server says 403.
+                await page.navigate(BASE);
+                await page.run(
+                    `localStorage.clear(); localStorage.setItem("theme", "light"); localStorage.setItem("token", ${q(shopper.token)})`,
+                );
+                await open("/admin", ".cm-hero");
+                const landed = await page.run(`({
+                    path: location.pathname,
+                    h1: document.querySelector("main h1")?.textContent.trim(),
+                    table: !!document.querySelector(".cm-admin-table"),
+                    nav: [...document.querySelectorAll(".cm-nav .navbar-nav > *")].map((el) => el.textContent.trim()),
+                })`);
+                checks.push({
+                    check: "seed shopper opening /admin lands on / (catalog h1 MATCHA), no table, no Dashboard link",
+                    ok:
+                        landed.path === "/" &&
+                        landed.h1 === "MATCHA" &&
+                        !landed.table &&
+                        !landed.nav.includes("Dashboard"),
+                    detail: JSON.stringify(landed),
+                });
+                screenshots.push(await shot(`admin-shopper-${width}`));
+
+                // AC6: a 403 from the page's own call sends the user to the catalog.
+                await page.navigate(BASE);
+                await page.run(
+                    `localStorage.clear(); localStorage.setItem("theme", "light"); localStorage.setItem("token", ${q(admin.token)})`,
+                );
+                await open("/admin", ".cm-admin-table");
+                const clickNav = (text) =>
+                    page.run(
+                        `[...document.querySelectorAll(".cm-nav .nav-link")].find((el) => el.textContent.trim() === ${q(text)}).click()`,
+                    );
+                await clickNav("Shop");
+                await page.until(`location.pathname === "/"`, "Shop to reach /", 8000);
+                await page.waitFor(".cm-hero", 15000);
+                await page.run(`localStorage.setItem("token", ${q(shopper.token)})`);
+                const seen403 = net.responses.length;
+                await clickNav("Dashboard");
+                await page
+                    .until(
+                        `location.pathname === "/" && !document.querySelector(".cm-admin")`,
+                        "the 403 to send the user to /",
+                        10000,
+                    )
+                    .catch(() => {});
+                await page.waitFor(".cm-hero", 15000);
+                await settle(page);
+                const denied = net.responses
+                    .slice(seen403)
+                    .find((r) => r.url === `${base}/products/all` && r.type !== "Preflight");
+                const after = await page.run(`({
+                    path: location.pathname,
+                    h1: document.querySelector("main h1")?.textContent.trim(),
+                    table: !!document.querySelector(".cm-admin-table"),
+                    alert: !!document.querySelector("main [role=alert]"),
+                })`);
+                checks.push({
+                    check: "admin page's own GET /products/all answered 403 (token swapped to the shopper's), the user is on / with the catalog h1, no table, no error text",
+                    ok:
+                        denied?.status === 403 &&
+                        after.path === "/" &&
+                        after.h1 === "MATCHA" &&
+                        !after.table &&
+                        !after.alert,
+                    detail: `browser ${denied?.status ?? "no call seen"}; ${JSON.stringify(after)}`,
+                });
+                screenshots.push(await shot(`admin-403-${width}`));
+
+                return { width, ok: checks.every((x) => x.ok), checks, screenshots };
+            } finally {
+                // Cleanup: the test products leave the shop (archived); the rest of the DB is untouched.
+                for (const product of made) {
+                    if (product?._id)
+                        await call("PATCH", `/products/${product._id}/archive`, admin.token);
+                }
+                net.close();
+                await page.run(`localStorage.clear()`).catch(() => {});
+            }
+        },
+    },
     notfound: {
         about: "Unknown path: the 404 page renders inside the layout (h1 404 in main, nav, footer) and the page does not scroll sideways.",
         async run(page, { width, shot }) {
@@ -1595,8 +1980,8 @@ const flows = {
                     const admin = seedLogin("admin");
                     await signIn("admin");
                     check(
-                        "admin lands on /admin with h1 Dashboard",
-                        (await location()) === "/admin" && (await text("main h1")) === "Dashboard",
+                        "admin lands on /admin with h1 Products",
+                        (await location()) === "/admin" && (await text("main h1")) === "Products",
                         `${await location()} ${await text("main h1")}`,
                     );
                     const adminMe = await serverSays();
@@ -1620,7 +2005,7 @@ const flows = {
                         (await location()) === "/admin" &&
                             (await token()) === adminToken &&
                             same(await navList(), ADMIN) &&
-                            (await text("main h1")) === "Dashboard",
+                            (await text("main h1")) === "Products",
                     );
                     await logOut();
                     check(
