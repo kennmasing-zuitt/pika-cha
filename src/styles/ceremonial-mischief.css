@@ -73,6 +73,19 @@ body {
     overflow-x: hidden;
 }
 
+/* Short pages: fill the window so the footer sits at the bottom (AppLayout renders nav, the
+   content wrapper and the footer as direct children of #app). */
+#app {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+#app > .container-max {
+    flex: 1 0 auto;
+}
+
 /* Paper-cut rim instead of a blurred focus glow. */
 :focus-visible,
 .btn:focus-visible,
