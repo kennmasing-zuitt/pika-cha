@@ -5116,7 +5116,9 @@ const flows = {
                                 };
                             });
                             const sum = document.querySelector(".cm-cart-summary");
-                            const banner = document.querySelector(".cm-cart-main .cm-removed");
+                            const banner = document.querySelector(".cm-cart-page > .cm-removed");
+                            const layout = document.querySelector(".cm-cart-layout");
+                            const list = document.querySelector(".cm-cart-list");
                             const empty = document.querySelector(".cm-cart-empty");
                             return {
                                 rows,
@@ -5128,6 +5130,10 @@ const flows = {
                                     role: banner.getAttribute("role"),
                                     background: getComputedStyle(banner).backgroundColor,
                                     icon: !!banner.querySelector("i.bi-check-circle"),
+                                    rect: r(banner),
+                                    layoutRect: layout && r(layout),
+                                    listRect: list && r(list),
+                                    summaryRect: sum && r(sum),
                                 },
                                 empty: empty && {
                                     title: empty.querySelector(".cm-cart-empty-title")?.textContent.trim(),
@@ -5323,7 +5329,7 @@ const flows = {
                     const mark2 = net.requests.length;
                     await clickRemove(productB.name);
                     await page.until(
-                        `document.querySelectorAll(".cm-cart-row").length === 1 && !!document.querySelector(".cm-cart-main .cm-removed")`,
+                        `document.querySelectorAll(".cm-cart-row").length === 1 && !!document.querySelector(".cm-cart-page > .cm-removed")`,
                         "B to go and the banner to show",
                         10000,
                     );
@@ -5373,6 +5379,27 @@ const flows = {
                             after2.overflow <= 0,
                         JSON.stringify({ banner: after2.banner, active: after2.active }),
                     );
+                    {
+                        const b = after2.banner?.rect;
+                        const lay = after2.banner?.layoutRect;
+                        const list = after2.banner?.listRect;
+                        const sum = after2.banner?.summaryRect;
+                        const near = (x, y) => Math.abs(x - y) <= 1;
+                        const spans = !!b && !!lay && near(b.w, lay.w) && near(b.l, lay.l);
+                        const above = !!b && !!list && !!sum && b.b <= list.t && b.b <= sum.t;
+                        // 1024px and up the summary is a right column; below it sits under the list.
+                        const aligned =
+                            !!list &&
+                            !!sum &&
+                            (width >= 1024 ? near(list.t, sum.t) : sum.t >= list.b);
+                        check(
+                            width >= 1024
+                                ? "ECA-23 AC4: at this width the banner spans the whole layout (list + summary) above both columns, and the list top equals the ORDER SUMMARY top (Figma 20:4921)"
+                                : "ECA-23 AC4: at this width the banner spans the layout above the list and the summary sits under the list (Figma 20:5181)",
+                            spans && above && aligned,
+                            JSON.stringify({ banner: b, layout: lay, list, summary: sum }),
+                        );
+                    }
                     screenshots.push(await shot(`cart-removed-${theme}-${width}`, { full: true }));
 
                     // -- 3: A, the last line: the empty state in place, no reload --

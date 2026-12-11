@@ -526,6 +526,20 @@ describe("CartPage", () => {
             expect(banner.text()).toBe(`${first.name} removed from your cart.`);
         });
 
+        it("the banner sits above the layout, outside the list column (Figma 20:4921)", async () => {
+            const { wrapper } = await open({ ...cartOk(cartWithItems200), ...products });
+            api.defaults.adapter = fakeAdapter(usingFirstRemoved());
+            await removeOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            const banner = wrapper.find(".cm-removed");
+            expect(banner.exists()).toBe(true);
+            expect(wrapper.find(".cm-cart-main .cm-removed").exists()).toBe(false);
+            expect(wrapper.find(".cm-cart-layout .cm-removed").exists()).toBe(false);
+            expect(banner.element.nextElementSibling.classList.contains("cm-cart-layout")).toBe(
+                true,
+            );
+        });
+
         it("the banner clears on the next quantity change", async () => {
             const { wrapper } = await open({ ...cartOk(cartWithItems200), ...products });
             api.defaults.adapter = fakeAdapter({

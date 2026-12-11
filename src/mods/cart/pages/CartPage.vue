@@ -73,33 +73,35 @@
         <p v-if="showError" class="cm-error" role="alert">{{ cart.error }}</p>
         <template v-if="cart.loaded && !failed">
             <CartEmpty v-if="empty" />
-            <div v-else class="cm-cart-layout">
-                <div class="cm-cart-main">
-                    <p
-                        v-if="removed"
-                        ref="banner"
-                        class="cm-alert cm-alert-success cm-removed"
-                        role="status"
-                        tabindex="-1"
-                    >
-                        <i class="bi bi-check-circle" aria-hidden="true"></i>
-                        {{ removed }} removed from your cart.
-                    </p>
-                    <ul class="cm-cart-list">
-                        <CartRow
-                            v-for="item in items"
-                            :key="item._id ?? item.productId"
-                            :item="item"
-                            :product="products.get(item.productId)"
-                            :busy="Boolean(cart.updating)"
-                            :error="cart.rowErrors[item.productId] ?? ''"
-                            @change="change"
-                            @remove="remove"
-                        />
-                    </ul>
+            <template v-else>
+                <p
+                    v-if="removed"
+                    ref="banner"
+                    class="cm-alert cm-alert-success cm-removed"
+                    role="status"
+                    tabindex="-1"
+                >
+                    <i class="bi bi-check-circle" aria-hidden="true"></i>
+                    {{ removed }} removed from your cart.
+                </p>
+                <div class="cm-cart-layout">
+                    <div class="cm-cart-main">
+                        <ul class="cm-cart-list">
+                            <CartRow
+                                v-for="item in items"
+                                :key="item._id ?? item.productId"
+                                :item="item"
+                                :product="products.get(item.productId)"
+                                :busy="Boolean(cart.updating)"
+                                :error="cart.rowErrors[item.productId] ?? ''"
+                                @change="change"
+                                @remove="remove"
+                            />
+                        </ul>
+                    </div>
+                    <OrderSummary :count="cart.count" :total="cart.cart?.totalPrice ?? 0" />
                 </div>
-                <OrderSummary :count="cart.count" :total="cart.cart?.totalPrice ?? 0" />
-            </div>
+            </template>
         </template>
     </section>
 </template>
