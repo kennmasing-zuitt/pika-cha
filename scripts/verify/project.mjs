@@ -449,6 +449,13 @@ const flows = {
                     dark.heroText,
                 );
                 check("dark: footer is #1c472a", dark.footer === rgb("#1c472a"), dark.footer);
+                const toggleColor = await css(".cm-theme-toggle", "color");
+                const navLinkColor = await css(".cm-nav .nav-link", "color");
+                check(
+                    "dark: toggle colour is #f3efe4 and equals the nav link colour",
+                    toggleColor === rgb("#f3efe4") && toggleColor === navLinkColor,
+                    `${toggleColor} vs ${navLinkColor}`,
+                );
                 const darkShot = await shot(`theme-dark-${width}`);
 
                 await page.run(`document.querySelector(".cm-theme-toggle").click()`);

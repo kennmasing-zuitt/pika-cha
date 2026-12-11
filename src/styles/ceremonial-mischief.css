@@ -499,13 +499,13 @@ body {
     border: 1px solid var(--border);
     border-radius: var(--cm-radius-full);
     background: transparent;
-    color: var(--primary);
+    color: var(--text);
     font-size: 1.125rem;
     line-height: 1;
 }
 
 .cm-theme-toggle:hover {
-    color: var(--primary-deep);
+    border-color: var(--text);
 }
 
 @media (min-width: 768px) {
