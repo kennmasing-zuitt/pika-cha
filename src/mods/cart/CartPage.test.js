@@ -8,12 +8,16 @@ import {
     cartNotFound404,
     cartWithItems200,
     cartWithMissingProduct200,
+    itemNotFound404,
+    quantityUpdatedDown200,
+    quantityUpdatedUp200,
 } from "../../mocks/cart.js";
 import { fakeAdapter } from "../../mocks/http.js";
 import { activeProducts, notFoundError, serverError } from "../../mocks/products.js";
 import { shopperDetails } from "../../mocks/users.js";
 import { useAuthStore } from "../auth/auth.store.js";
 import TinImage from "../catalog/components/TinImage.vue";
+import { useCartStore } from "./cart.store.js";
 import CartPage from "./pages/CartPage.vue";
 
 const original = api.defaults.adapter;
@@ -33,9 +37,19 @@ const products = {
     [`GET /products/${second._id}`]: { status: 200, data: second },
 };
 
-async function open(routes) {
+// With `hold`, a PATCH waits until release() is called; the other routes answer at once.
+async function open(routes, { hold = false } = {}) {
     const calls = [];
-    api.defaults.adapter = fakeAdapter(routes, calls);
+    const bodies = [];
+    const inner = fakeAdapter(routes, calls);
+    let release = () => {};
+    api.defaults.adapter = async (config) => {
+        if (config.method === "patch") {
+            bodies.push(JSON.parse(config.data));
+            if (hold) await new Promise((resolve) => (release = resolve));
+        }
+        return inner(config);
+    };
     useAuthStore().user = shopperDetails;
     const router = createRouter({
         history: createMemoryHistory(),
@@ -48,7 +62,7 @@ async function open(routes) {
     await router.isReady();
     const wrapper = mount(CartPage, { global: { plugins: [router] } });
     await flushPromises();
-    return { wrapper, calls };
+    return { wrapper, calls, bodies, release: () => release() };
 }
 
 describe("CartPage", () => {
@@ -135,5 +149,143 @@ describe("CartPage", () => {
         expect(wrapper.find("[role=alert]").text()).toBe("Internal Server Error");
         expect(wrapper.find(".cm-cart-empty").exists()).toBe(false);
         expect(wrapper.find(".cm-cart-row").exists()).toBe(false);
+    });
+
+    describe("change quantity", () => {
+        const plusOf = (w, i) =>
+            w.findAll(".cm-cart-row")[i].find("button[aria-label^='Increase']");
+        const minusOf = (w, i) =>
+            w.findAll(".cm-cart-row")[i].find("button[aria-label^='Decrease']");
+        const patchRoute = (data) => ({
+            "PATCH /cart/update-cart-quantity": { status: 200, data },
+        });
+        // The cart the fake server holds after the PATCH: the page reloads it, so it must agree.
+        const afterPlus = {
+            "GET /cart/get-cart": { status: 200, data: { cart: quantityUpdatedUp200.updatedCart } },
+        };
+
+        it("+ sends one PATCH with productId and newQuantity", async () => {
+            const { wrapper, calls, bodies } = await open({
+                ...cartOk(cartWithItems200),
+                ...products,
+                ...patchRoute(quantityUpdatedUp200),
+            });
+            expect(wrapper.find(".cm-cart-summary").text()).toMatch(/Total\s*\$4,800\.00/);
+            await plusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            expect(bodies).toEqual([{ productId: first._id, newQuantity: 3 }]);
+            expect(calls.filter((c) => c.startsWith("PATCH"))).toHaveLength(1);
+        });
+
+        it("shows 3, $54.00 and TOTAL $66.00 from updatedCart and the count follows", async () => {
+            const { wrapper } = await open({
+                ...cartOk(cartWithItems200),
+                ...products,
+                ...patchRoute(quantityUpdatedUp200),
+            });
+            const store = useCartStore();
+            api.defaults.adapter = fakeAdapter({
+                ...afterPlus,
+                ...products,
+                ...patchRoute(quantityUpdatedUp200),
+            });
+            await plusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            const rows = wrapper.findAll(".cm-cart-row");
+            expect(rows[0].find(".cm-qty-value").text()).toBe("3");
+            expect(rows[0].find(".cm-cart-subtotal").text()).toBe("$5,400.00");
+            expect(rows[1].find(".cm-qty-value").text()).toBe("1");
+            expect(rows[1].find(".cm-cart-subtotal").text()).toBe("$1,200.00");
+            expect(wrapper.find(".cm-cart-summary").text()).toMatch(/Total\s*\$6,600\.00/);
+            expect(wrapper.find(".cm-cart-summary").text()).toMatch(/Items\s*4/);
+            expect(store.count).toBe(4);
+        });
+
+        it("− on a quantity above 1 sends newQuantity - 1", async () => {
+            const { wrapper, bodies } = await open({
+                ...cartOk(cartWithItems200),
+                ...products,
+                ...patchRoute(quantityUpdatedDown200),
+            });
+            await minusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            expect(bodies).toEqual([{ productId: first._id, newQuantity: 1 }]);
+        });
+
+        it("− is disabled at 1 and a click sends no PATCH", async () => {
+            const { wrapper, calls } = await open({
+                ...cartOk(cartWithItems200),
+                ...products,
+                ...patchRoute(quantityUpdatedDown200),
+            });
+            expect(minusOf(wrapper, 1).attributes("disabled")).toBeDefined();
+            await minusOf(wrapper, 1).trigger("click");
+            await flushPromises();
+            expect(calls.filter((c) => c.startsWith("PATCH"))).toEqual([]);
+        });
+
+        it("disables every stepper button while the PATCH runs, enables them after", async () => {
+            const { wrapper, release } = await open(
+                {
+                    ...cartOk(cartWithItems200),
+                    ...products,
+                    ...patchRoute(quantityUpdatedUp200),
+                },
+                { hold: true },
+            );
+            await plusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            const buttons = wrapper.findAll(".cm-qty-btn");
+            expect(buttons).toHaveLength(4);
+            for (const b of buttons) expect(b.attributes("disabled")).toBeDefined();
+            // The quantity does not change before the answer.
+            expect(wrapper.findAll(".cm-cart-row")[0].find(".cm-qty-value").text()).toBe("2");
+            release();
+            await flushPromises();
+            expect(plusOf(wrapper, 0).attributes("disabled")).toBeUndefined();
+            expect(plusOf(wrapper, 1).attributes("disabled")).toBeUndefined();
+            expect(minusOf(wrapper, 0).attributes("disabled")).toBeUndefined();
+        });
+
+        it("a click on another stepper while one PATCH runs sends nothing more", async () => {
+            const { wrapper, calls, release } = await open(
+                {
+                    ...cartOk(cartWithItems200),
+                    ...products,
+                    ...patchRoute(quantityUpdatedUp200),
+                },
+                { hold: true },
+            );
+            await plusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            await plusOf(wrapper, 1).trigger("click");
+            release();
+            await flushPromises();
+            expect(calls.filter((c) => c.startsWith("PATCH"))).toHaveLength(1);
+        });
+
+        it("a 404 shows the server message under that row and keeps the quantity", async () => {
+            const { wrapper } = await open({
+                ...cartOk(cartWithItems200),
+                ...products,
+                "PATCH /cart/update-cart-quantity": { status: 404, data: itemNotFound404 },
+            });
+            await plusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            const rows = wrapper.findAll(".cm-cart-row");
+            expect(rows[0].find("[role=alert]").text()).toBe("Item not found in cart");
+            expect(rows[1].find("[role=alert]").exists()).toBe(false);
+            expect(rows[0].find(".cm-qty-value").text()).toBe("2");
+            expect(rows[0].find(".cm-cart-subtotal").text()).toBe("$3,600.00");
+            expect(wrapper.find(".cm-cart-summary").text()).toMatch(/Total\s*\$4,800\.00/);
+            expect(plusOf(wrapper, 0).attributes("disabled")).toBeUndefined();
+        });
+
+        it("TOTAL shows the server's totalPrice, not a sum of the rows", async () => {
+            const cart = structuredClone(cartWithItems200);
+            cart.cart.totalPrice = 4321;
+            const { wrapper } = await open({ ...cartOk(cart), ...products });
+            expect(wrapper.find(".cm-cart-summary").text()).toMatch(/Total\s*\$4,321\.00/);
+        });
     });
 });

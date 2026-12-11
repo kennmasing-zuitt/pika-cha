@@ -60,3 +60,35 @@ export const cartWithMissingProduct200 = {
         ],
     },
 };
+
+// PATCH /cart/update-cart-quantity -> 200 { message, updatedCart } (controllers/cart.js updateCartQuantity).
+// First product + to 3 x 1800 = 5400, second line unchanged, totalPrice = sum = 6600 (server maths).
+export const quantityUpdatedUp200 = {
+    message: "Item quantity updated successfully",
+    updatedCart: {
+        ...cartWithItems200.cart,
+        cartItems: [
+            { productId: first._id, quantity: 3, subtotal: 5400, _id: "6650a1b2c3d4e5f607182962" },
+            { productId: second._id, quantity: 1, subtotal: 1200, _id: "6650a1b2c3d4e5f607182963" },
+        ],
+        totalPrice: 6600,
+    },
+};
+
+// Same cart, first product - to 1 x 1800 = 1800, total 3000.
+export const quantityUpdatedDown200 = {
+    message: "Item quantity updated successfully",
+    updatedCart: {
+        ...cartWithItems200.cart,
+        cartItems: [
+            { productId: first._id, quantity: 1, subtotal: 1800, _id: "6650a1b2c3d4e5f607182962" },
+            { productId: second._id, quantity: 1, subtotal: 1200, _id: "6650a1b2c3d4e5f607182963" },
+        ],
+        totalPrice: 3000,
+    },
+};
+
+// PATCH /cart/update-cart-quantity -> 404 { message } (three cases in the controller).
+export const itemNotFound404 = { message: "Item not found in cart" };
+export const cartNotFound404Update = { message: "Cart not found." };
+export const productNotFound404 = { message: "Product not found." };

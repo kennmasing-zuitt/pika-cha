@@ -1607,8 +1607,11 @@ body {
     grid-area: qty;
     align-self: center;
     justify-self: start;
-    min-height: 44px;
-    padding-inline: 24px;
+}
+
+.cm-cart-row-error {
+    grid-column: 1 / -1;
+    margin: 0;
 }
 
 .cm-cart-subtotal {
@@ -1644,6 +1647,23 @@ body {
 
 .cm-cart-summary-value {
     font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.cm-cart-summary-total {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.cm-cart-summary-total-label {
+    font-size: 1.5rem;
+    line-height: 1;
+    color: var(--text);
+}
+
+.cm-cart-summary-total-value {
+    font-size: 1.75rem;
     font-variant-numeric: tabular-nums;
 }
 

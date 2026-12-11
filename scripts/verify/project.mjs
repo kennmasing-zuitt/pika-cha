@@ -254,6 +254,63 @@ async function watchNetwork(state) {
     return { responses, requests, close: () => ws.close() };
 }
 
+// A second DevTools connection that can PAUSE the page's PATCH requests (CDP Fetch.enable), so a
+// flow can look at the screen while a request is truly in flight. Preflights and everything else
+// that matches the pattern are continued at once; only a PATCH is held while hold() is on.
+async function pausePatches(state, urlPattern) {
+    const list = await (await fetch(`http://127.0.0.1:${state.chrome.port}/json/list`)).json();
+    const target = list.find((t) => t.type === "page");
+    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((done, fail) => {
+        ws.onopen = done;
+        ws.onerror = () => fail(new VerifyError("Pause connection failed."));
+    });
+    let nextId = 0;
+    let holding = false;
+    const held = [];
+    const send = (method, params = {}) => {
+        ws.send(JSON.stringify({ id: ++nextId, method, params }));
+    };
+    ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.method !== "Fetch.requestPaused") return;
+        const { requestId, request } = msg.params;
+        if (holding && request.method === "PATCH") held.push(requestId);
+        else send("Fetch.continueRequest", { requestId });
+    };
+    send("Fetch.enable", { patterns: [{ urlPattern, requestStage: "Request" }] });
+    return {
+        hold() {
+            holding = true;
+        },
+        // Resolves once a PATCH is paused (not just sent): that is the "request is running" state.
+        async paused(ms = 10000) {
+            const until = Date.now() + ms;
+            while (Date.now() < until) {
+                if (held.length) return held.length;
+                await sleep(50);
+            }
+            throw new VerifyError("No PATCH was paused.");
+        },
+        release() {
+            holding = false;
+            for (const requestId of held.splice(0)) send("Fetch.continueRequest", { requestId });
+        },
+        close() {
+            try {
+                holding = false;
+                for (const requestId of held.splice(0)) {
+                    send("Fetch.continueRequest", { requestId });
+                }
+                send("Fetch.disable");
+                ws.close();
+            } catch {
+                // already closed
+            }
+        },
+    };
+}
+
 const flows = {
     smoke: {
         about: "Home page against the local server: GET /products/active is 200 in the browser, the cards show the API's names, layout fits.",
@@ -3614,7 +3671,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -3684,6 +3741,7 @@ const flows = {
                 });
             let product;
             let productB;
+            let pauser = null;
 
             try {
                 const made = await adminCall("POST", "/products", {
@@ -4233,7 +4291,7 @@ const flows = {
                             filled.keepHref === "/" &&
                             filled.keepH >= 44 &&
                             filled.summaryTitle === "order summary" &&
-                            JSON.stringify(filled.summaryLine) ===
+                            JSON.stringify(filled.summaryLine.slice(0, 2)) ===
                                 JSON.stringify(["Items", String(totalQty)]),
                         JSON.stringify({
                             h1: filled.h1,
@@ -4276,6 +4334,384 @@ const flows = {
                         }),
                     );
                     screenshots.push(await shot(`cart-filled-${theme}-${width}`, { full: true }));
+
+                    // ---- ECA-20: change the quantity of a line ----
+                    // The cart is A x3, B x1, unknown x4. B is the line we change; A and the unknown
+                    // line must stay exactly as the server has them.
+                    const patchUrl = `${base}/cart/update-cart-quantity`;
+                    const patchLine = (body, token = shopperAuth.token) =>
+                        fetch(patchUrl, {
+                            method: "PATCH",
+                            headers: as(token),
+                            body: JSON.stringify(body),
+                        });
+                    const said = async (res) => {
+                        const body = await res.json();
+                        return { status: res.status, text: body.error ?? body.message ?? null };
+                    };
+                    const currentCart = async () =>
+                        (
+                            await json(
+                                await fetch(`${base}/cart/get-cart`, {
+                                    headers: as(shopperAuth.token),
+                                }),
+                            )
+                        ).cart;
+                    const lineB = (cart) =>
+                        cart.cartItems.find((i) => i.productId === productB._id);
+                    const rejected = [
+                        [
+                            "newQuantity 0",
+                            { productId: productB._id, newQuantity: 0 },
+                            400,
+                            "Quantity must be a positive integer",
+                        ],
+                        [
+                            "newQuantity 1.5",
+                            { productId: productB._id, newQuantity: 1.5 },
+                            400,
+                            "Quantity must be a positive integer",
+                        ],
+                        [
+                            "newQuantity -1",
+                            { productId: productB._id, newQuantity: -1 },
+                            400,
+                            "Quantity must be a positive integer",
+                        ],
+                        [
+                            "productId not an id",
+                            { productId: "nope", newQuantity: 2 },
+                            400,
+                            "Invalid product ID",
+                        ],
+                        [
+                            "product not in the cart",
+                            { productId: "6650a1b2c3d4e5f6071829fe", newQuantity: 2 },
+                            404,
+                            "Item not found in cart",
+                        ],
+                    ];
+                    const rejectedAnswers = [];
+                    for (const [label, body] of rejected) {
+                        rejectedAnswers.push([label, await said(await patchLine(body))]);
+                    }
+                    check(
+                        "API: update-cart-quantity answers 400 for 0, 1.5, -1 and a bad id, 404 `Item not found in cart` for a product not in the cart (server text)",
+                        rejected.every(
+                            ([label, , status, message], i) =>
+                                rejectedAnswers[i][0] === label &&
+                                rejectedAnswers[i][1].status === status &&
+                                rejectedAnswers[i][1].text === message,
+                        ),
+                        JSON.stringify(rejectedAnswers),
+                    );
+                    const adminPatch = await said(
+                        await patchLine(
+                            { productId: productB._id, newQuantity: 2 },
+                            adminAuth.token,
+                        ),
+                    );
+                    check(
+                        "API: update-cart-quantity as the seed admin is 403",
+                        adminPatch.status === 403,
+                        JSON.stringify(adminPatch),
+                    );
+                    const untouched = await currentCart();
+                    check(
+                        "API: those refused calls changed nothing (B is still x1)",
+                        lineB(untouched).quantity === 1 && untouched.cartItems.length === 3,
+                        JSON.stringify(untouched.cartItems.map((i) => i.quantity)),
+                    );
+
+                    const view = () =>
+                        page.run(`(() => {
+                            const r = (el) => el.getBoundingClientRect();
+                            const rows = [...document.querySelectorAll(".cm-cart-row")].map((row) => {
+                                const [minus, plus] = row.querySelectorAll(".cm-qty-btn");
+                                return {
+                                    name: row.querySelector(".cm-cart-name").textContent.trim(),
+                                    quantity: row.querySelector(".cm-qty-value").textContent.trim(),
+                                    subtotal: row.querySelector(".cm-cart-subtotal").textContent.trim(),
+                                    minusOff: minus.disabled,
+                                    plusOff: plus.disabled,
+                                    labels: [minus.getAttribute("aria-label"), plus.getAttribute("aria-label")],
+                                    error: row.querySelector('[role="alert"]')?.textContent.trim() ?? null,
+                                };
+                            });
+                            const sum = document.querySelector(".cm-cart-summary");
+                            const buttons = [...document.querySelectorAll(".cm-cart-row .cm-qty-btn")];
+                            const totalLine = sum.querySelector(".cm-cart-summary-total");
+                            return {
+                                rows,
+                                summary: [...sum.querySelectorAll(".cm-cart-summary-line span")].map((el) => el.textContent.trim()),
+                                badge: document.querySelector(".cm-nav .cm-cart-count")?.textContent.trim() ?? null,
+                                allOff: buttons.every((b) => b.disabled),
+                                allOn: buttons.every((b) => !b.disabled),
+                                smallest: Math.round(Math.min(...buttons.map((b) => Math.min(r(b).width, r(b).height)))),
+                                overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                                active: document.activeElement?.getAttribute("aria-label") ?? null,
+                                labelVisible: !!document.querySelector(".cm-cart-row .cm-qty-field .label:not(.visually-hidden)"),
+                                totalBorder: getComputedStyle(totalLine).borderTopColor,
+                                totalFont: getComputedStyle(totalLine.lastElementChild).fontVariantNumeric,
+                            };
+                        })()`);
+                    const stepB = (which) =>
+                        page.run(`(() => {
+                            const row = [...document.querySelectorAll(".cm-cart-row")].find(
+                                (r) => r.querySelector(".cm-cart-name").textContent.trim() === ${q(productB.name)},
+                            );
+                            row.querySelectorAll(".cm-qty-btn")[${which === "plus" ? 1 : 0}].click();
+                        })()`);
+                    const settled = (quantity) =>
+                        page.until(
+                            `(() => {
+                                const row = [...document.querySelectorAll(".cm-cart-row")].find(
+                                    (r) => r.querySelector(".cm-cart-name").textContent.trim() === ${q(productB.name)},
+                                );
+                                return row.querySelector(".cm-qty-value").textContent.trim() === ${q(String(quantity))} &&
+                                    [...document.querySelectorAll(".cm-cart-row .cm-qty-btn")].every((b, i) => !b.disabled || b.getAttribute("aria-label").startsWith("Decrease"));
+                            })()`,
+                            `line B to show ${quantity} with the steppers enabled again`,
+                            10000,
+                        );
+                    const sumOf = (cart, key) => cart.cartItems.reduce((n, i) => n + i[key], 0);
+                    const patchesSince = (from) =>
+                        net.requests
+                            .slice(from)
+                            .filter((r) => r.method === "PATCH" && r.url === patchUrl);
+                    const rowB = (v) => v.rows.find((row) => row.name === productB.name);
+                    const asShown = (cart) => ({
+                        quantity: String(lineB(cart).quantity),
+                        subtotal: usd.format(lineB(cart).subtotal),
+                        summary: [
+                            "Items",
+                            String(sumOf(cart, "quantity")),
+                            "Total",
+                            usd.format(cart.totalPrice),
+                        ],
+                        badge: String(sumOf(cart, "quantity")),
+                    });
+
+                    pauser =
+                        pauser ?? (await pausePatches(state, `${base}/cart/update-cart-quantity*`));
+                    const beforeCart = await currentCart();
+                    const plusMark = net.requests.length;
+
+                    // 1 -> 2: hold the PATCH and look at the page while it runs.
+                    pauser.hold();
+                    await stepB("plus");
+                    await pauser.paused();
+                    const running = await view();
+                    check(
+                        "while the PATCH is paused every stepper button is disabled and B still shows 1 (no guess before the answer)",
+                        running.allOff && rowB(running).quantity === "1",
+                        JSON.stringify({
+                            allOff: running.allOff,
+                            quantity: rowB(running).quantity,
+                        }),
+                    );
+                    pauser.release();
+                    await settled(2);
+                    const afterPlus = await view();
+                    const cartPlus = await currentCart();
+                    const wantPlus = asShown(cartPlus);
+                    const sentPlus = patchesSince(plusMark);
+                    check(
+                        "after the answer B shows 2 and every stepper button is enabled again",
+                        rowB(afterPlus).quantity === "2" && afterPlus.allOn,
+                        JSON.stringify({
+                            quantity: rowB(afterPlus).quantity,
+                            allOn: afterPlus.allOn,
+                        }),
+                    );
+                    check(
+                        "server did the maths: B subtotal = 2 x 24.5 and totalPrice = the sum of the subtotals",
+                        near(lineB(cartPlus).subtotal, 2 * PRICE_B) &&
+                            near(
+                                cartPlus.totalPrice,
+                                cartPlus.cartItems.reduce((n, i) => n + i.subtotal, 0),
+                            ),
+                        JSON.stringify({
+                            subtotal: lineB(cartPlus).subtotal,
+                            total: cartPlus.totalPrice,
+                        }),
+                    );
+                    check(
+                        "row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart (formatted)",
+                        rowB(afterPlus).subtotal === wantPlus.subtotal &&
+                            JSON.stringify(afterPlus.summary) ===
+                                JSON.stringify(wantPlus.summary) &&
+                            afterPlus.badge === wantPlus.badge,
+                        JSON.stringify({
+                            row: rowB(afterPlus).subtotal,
+                            summary: afterPlus.summary,
+                            badge: afterPlus.badge,
+                            want: wantPlus,
+                        }),
+                    );
+                    check(
+                        "the other lines (A x3, unknown x4) show what the server has, unchanged by the click",
+                        afterPlus.rows.every((row, i) => {
+                            const line = cartPlus.cartItems[i];
+                            if (row.name === productB.name) return true;
+                            const was = beforeCart.cartItems[i];
+                            return (
+                                row.quantity === String(line.quantity) &&
+                                row.subtotal === usd.format(line.subtotal) &&
+                                line.quantity === was.quantity &&
+                                line.subtotal === was.subtotal
+                            );
+                        }) && afterPlus.rows.length === 3,
+                        JSON.stringify(afterPlus.rows.map((row) => [row.quantity, row.subtotal])),
+                    );
+                    let sentBody = null;
+                    try {
+                        sentBody = JSON.parse(sentPlus[0]?.postData ?? "null");
+                    } catch {
+                        sentBody = null;
+                    }
+                    check(
+                        "browser: one click = exactly one PATCH /cart/update-cart-quantity with body { productId, newQuantity: 2 } (whole JSON number)",
+                        sentPlus.length === 1 &&
+                            sentBody !== null &&
+                            Object.keys(sentBody).sort().join() === "newQuantity,productId" &&
+                            sentBody.productId === productB._id &&
+                            sentBody.newQuantity === 2,
+                        JSON.stringify({ count: sentPlus.length, body: sentBody }),
+                    );
+                    const answerPlus = net.responses.find(
+                        (r) => r.url === patchUrl && r.type !== "Preflight",
+                    );
+                    check(
+                        "browser: the PATCH answered 200",
+                        answerPlus?.status === 200,
+                        `status ${answerPlus?.status}`,
+                    );
+                    check(
+                        "focus is back on B's + button after the answer; button names carry the product name; no visible QUANTITY label in rows",
+                        afterPlus.active === `Increase quantity of ${productB.name}` &&
+                            afterPlus.rows.every(
+                                (row) =>
+                                    row.labels[0].startsWith("Decrease quantity of ") &&
+                                    row.labels[1].startsWith("Increase quantity of "),
+                            ) &&
+                            !afterPlus.labelVisible,
+                        JSON.stringify({
+                            active: afterPlus.active,
+                            labelVisible: afterPlus.labelVisible,
+                        }),
+                    );
+                    check(
+                        "stepper buttons are 44px+ in both directions, no sideways scroll, TOTAL line uses tabular numbers and the Border token",
+                        afterPlus.smallest >= 44 &&
+                            afterPlus.overflow <= 0 &&
+                            afterPlus.totalFont.includes("tabular-nums") &&
+                            afterPlus.totalBorder === rgb(TOKENS[theme].border),
+                        JSON.stringify({
+                            smallest: afterPlus.smallest,
+                            overflow: afterPlus.overflow,
+                            font: afterPlus.totalFont,
+                            border: afterPlus.totalBorder,
+                        }),
+                    );
+                    screenshots.push(await shot(`cart-quantity-${theme}-${width}`, { full: true }));
+
+                    // 2 -> 1: the - button; at 1 it is disabled and a click sends nothing.
+                    const minusMark = net.requests.length;
+                    await stepB("minus");
+                    await settled(1);
+                    const afterMinus = await view();
+                    const cartMinus = await currentCart();
+                    const wantMinus = asShown(cartMinus);
+                    check(
+                        "- takes B back to 1; row, subtotal, TOTAL, Items and badge equal GET /cart/get-cart; one PATCH with newQuantity 1",
+                        rowB(afterMinus).quantity === "1" &&
+                            lineB(cartMinus).quantity === 1 &&
+                            rowB(afterMinus).subtotal === wantMinus.subtotal &&
+                            JSON.stringify(afterMinus.summary) ===
+                                JSON.stringify(wantMinus.summary) &&
+                            afterMinus.badge === wantMinus.badge &&
+                            patchesSince(minusMark).length === 1 &&
+                            JSON.parse(patchesSince(minusMark)[0].postData).newQuantity === 1,
+                        JSON.stringify({
+                            row: rowB(afterMinus),
+                            summary: afterMinus.summary,
+                            badge: afterMinus.badge,
+                        }),
+                    );
+                    check(
+                        "at 1 the - button is disabled and focus moved to + (a disabled button cannot keep it)",
+                        rowB(afterMinus).minusOff &&
+                            afterMinus.active === `Increase quantity of ${productB.name}`,
+                        JSON.stringify({
+                            minusOff: rowB(afterMinus).minusOff,
+                            active: afterMinus.active,
+                        }),
+                    );
+                    const idleMark = net.requests.length;
+                    await stepB("minus");
+                    await sleep(600);
+                    check(
+                        "clicking the disabled - at 1 sends no PATCH and B stays 1",
+                        patchesSince(idleMark).length === 0 && rowB(await view()).quantity === "1",
+                        `patches ${patchesSince(idleMark).length}`,
+                    );
+
+                    // Error: the line is removed behind the page's back, then + is clicked.
+                    const removed = await fetch(`${base}/cart/${productB._id}/remove-from-cart`, {
+                        method: "PATCH",
+                        headers: as(shopperAuth.token),
+                    });
+                    const stale = await view();
+                    const wantError = await said(
+                        await patchLine({ productId: productB._id, newQuantity: 2 }),
+                    );
+                    const errorMark = net.requests.length;
+                    await stepB("plus");
+                    await page.until(
+                        `!!document.querySelector('.cm-cart-row [role="alert"]') && [...document.querySelectorAll(".cm-cart-row .cm-qty-btn")].every((b, i) => !b.disabled || b.getAttribute("aria-label").startsWith("Decrease"))`,
+                        "the row error to show",
+                        10000,
+                    );
+                    const errored = await view();
+                    const answerError = net.responses.find(
+                        (r) => r.url === patchUrl && r.type !== "Preflight" && r.status === 404,
+                    );
+                    check(
+                        "API: B was removed through remove-from-cart (200) while the page still showed it",
+                        removed.status === 200 && rowB(stale).quantity === "1",
+                        `remove ${removed.status}`,
+                    );
+                    check(
+                        "+ on the removed line: the browser PATCH answered 404 and the row shows the server's text, under that row only",
+                        answerError?.status === 404 &&
+                            wantError.status === 404 &&
+                            rowB(errored).error === wantError.text &&
+                            rowB(errored).error === "Item not found in cart" &&
+                            errored.rows.filter((row) => row.error).length === 1,
+                        JSON.stringify({ shown: rowB(errored).error, server: wantError }),
+                    );
+                    check(
+                        "after the error B still shows 1, its subtotal, TOTAL, Items and the badge are unchanged, + enabled on every row (- only at 1), one PATCH sent",
+                        rowB(errored).quantity === "1" &&
+                            rowB(errored).subtotal === rowB(stale).subtotal &&
+                            JSON.stringify(errored.summary) === JSON.stringify(stale.summary) &&
+                            errored.badge === stale.badge &&
+                            errored.rows.every(
+                                (row) => !row.plusOff && row.minusOff === (row.quantity === "1"),
+                            ) &&
+                            patchesSince(errorMark).length === 1,
+                        JSON.stringify({
+                            row: rowB(errored),
+                            badge: errored.badge,
+                            was: stale.badge,
+                        }),
+                    );
+                    screenshots.push(
+                        await shot(`cart-quantity-error-${theme}-${width}`, { full: true }),
+                    );
+                    pauser.close();
+                    pauser = null;
                     check(
                         "no console errors",
                         page.consoleErrors.length === errorsBefore,
@@ -4290,6 +4726,7 @@ const flows = {
                 // Cleanup: the test product leaves the shop (archived). Test users and carts stay in the private DB.
                 if (product?._id) await adminCall("PATCH", `/products/${product._id}/archive`);
                 if (productB?._id) await adminCall("PATCH", `/products/${productB._id}/archive`);
+                pauser?.close();
                 net.close();
                 await page.run(`localStorage.clear()`).catch(() => {});
             }

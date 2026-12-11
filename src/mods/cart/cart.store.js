@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { messageOf } from "../../lib/apiError.js";
 import { lineSubtotal } from "../../lib/money.js";
 import { useAuthStore } from "../auth/auth.store.js";
-import { addToCart, getCart } from "./cart.api.js";
+import { addToCart, getCart, updateCartQuantity } from "./cart.api.js";
 
 export const useCartStore = defineStore("cart", () => {
     const auth = useAuthStore();
@@ -12,6 +12,10 @@ export const useCartStore = defineStore("cart", () => {
     const loaded = ref(false);
     const loading = ref(false);
     const error = ref("");
+    // updating: productId whose quantity request is running, "" when none. rowErrors: productId ->
+    // server message of that line's last failed change.
+    const updating = ref("");
+    const rowErrors = ref({});
 
     // Total quantity over all lines. No cart (404) counts 0.
     const count = computed(() =>
@@ -23,6 +27,8 @@ export const useCartStore = defineStore("cart", () => {
         loaded.value = false;
         loading.value = false;
         error.value = "";
+        updating.value = "";
+        rowErrors.value = {};
     }
 
     // 404 = empty cart. Any other error keeps the cart we already have.
@@ -52,6 +58,30 @@ export const useCartStore = defineStore("cart", () => {
         return body;
     }
 
+    // Changes one line's quantity. Only a whole number >= 1 is sent, one request at a time. The 200
+    // answer (updatedCart) is the new cart: the server did the subtotal and total, we never recompute.
+    // load() then runs inside the same busy window so a late GET can't overwrite a newer answer.
+    // On an error the old cart stays and the message goes under that line.
+    async function setQuantity(productId, newQuantity) {
+        if (!Number.isInteger(newQuantity) || newQuantity < 1) return false;
+        if (updating.value) return false;
+        updating.value = productId;
+        try {
+            const body = await updateCartQuantity({ productId, newQuantity });
+            if (body?.updatedCart) cart.value = body.updatedCart;
+            const rest = { ...rowErrors.value };
+            delete rest[productId];
+            rowErrors.value = rest;
+            await load();
+            return true;
+        } catch (err) {
+            rowErrors.value = { ...rowErrors.value, [productId]: messageOf(err) };
+            return false;
+        } finally {
+            updating.value = "";
+        }
+    }
+
     // Shoppers have a cart. Admins and guests never call cart routes (the server answers 403).
     // This covers login, restore on page load and logout.
     watch(
@@ -63,5 +93,17 @@ export const useCartStore = defineStore("cart", () => {
         { immediate: true },
     );
 
-    return { cart, count, loaded, loading, error, load, add, clear };
+    return {
+        cart,
+        count,
+        loaded,
+        loading,
+        error,
+        updating,
+        rowErrors,
+        load,
+        add,
+        setQuantity,
+        clear,
+    };
 });
