@@ -1566,7 +1566,8 @@ body {
     grid-template-columns: 72px minmax(0, 1fr) auto;
     grid-template-areas:
         "well info info"
-        "well qty subtotal";
+        "well qty subtotal"
+        "well remove remove";
     gap: 8px 16px;
     align-items: start;
     padding: 16px 0;
@@ -1575,7 +1576,7 @@ body {
 
 .cm-cart-well {
     grid-area: well;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
     width: 72px;
     border-radius: var(--cm-radius-md);
 }
@@ -1622,6 +1623,34 @@ body {
     grid-area: subtotal;
     text-align: right;
     align-self: center;
+}
+
+.cm-cart-remove {
+    grid-area: remove;
+    justify-self: start;
+    min-width: 44px;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+}
+
+.cm-cart-remove:hover:not(:disabled) {
+    color: var(--text);
+}
+
+.cm-cart-remove:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.cm-cart-page > .cm-removed {
+    margin: 0 0 20px;
 }
 
 .cm-cart-summary {
@@ -1699,8 +1728,8 @@ body {
 
 @media (min-width: 768px) {
     .cm-cart-row {
-        grid-template-columns: 96px minmax(0, 1fr) auto 120px;
-        grid-template-areas: "well info qty subtotal";
+        grid-template-columns: 96px minmax(0, 1fr) auto 120px auto;
+        grid-template-areas: "well info qty subtotal remove";
         align-items: center;
         gap: 16px 24px;
     }

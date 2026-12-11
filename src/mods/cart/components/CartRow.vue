@@ -5,7 +5,7 @@
     import QuantityStepper from "./QuantityStepper.vue";
 
     // item: one server cart line. product: the GET /products/:id answer, null when that call
-    // failed, undefined while it is still running. busy: a quantity request is running (any row).
+    // failed, undefined while it is still running. busy: a quantity or remove request is running (any row).
     // error: the server message of this line's last failed change.
     const props = defineProps({
         item: { type: Object, required: true },
@@ -13,7 +13,7 @@
         busy: { type: Boolean, default: false },
         error: { type: String, default: "" },
     });
-    const emit = defineEmits(["change"]);
+    const emit = defineEmits(["change", "remove"]);
 
     // TODO(ECA-19): Kenneth confirms the copy "Unavailable".
     const name = computed(() =>
@@ -59,6 +59,15 @@
             @update:model-value="change"
         />
         <p class="cm-cart-subtotal">{{ formatPrice(item.subtotal) }}</p>
+        <button
+            type="button"
+            class="label cm-cart-remove"
+            :aria-label="`Remove ${name}`"
+            :disabled="busy"
+            @click="emit('remove', item.productId)"
+        >
+            Remove
+        </button>
         <p v-if="error" class="cm-error cm-cart-row-error" role="alert">{{ error }}</p>
     </li>
 </template>

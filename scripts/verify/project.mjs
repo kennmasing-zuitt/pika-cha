@@ -222,11 +222,12 @@ async function watchNetwork(state) {
     });
     const responses = [];
     const requests = [];
+    const wantBody = new Map();
     let nextId = 0;
     const pending = new Map();
     ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
-        if (msg.id && pending.has(msg.id)) pending.get(msg.id)();
+        if (msg.id && pending.has(msg.id)) pending.get(msg.id)(msg.result);
         if (msg.method === "Network.requestWillBeSent") {
             requests.push({
                 url: msg.params.request.url,
@@ -236,10 +237,22 @@ async function watchNetwork(state) {
             });
         }
         if (msg.method === "Network.responseReceived") {
-            responses.push({
+            const entry = {
                 url: msg.params.response.url,
                 status: msg.params.response.status,
                 type: msg.params.type,
+            };
+            responses.push(entry);
+            // The body of a remove-from-cart answer is kept (entry.body) so a flow can read updatedCart.
+            if (entry.type !== "Preflight" && entry.url.endsWith("/remove-from-cart")) {
+                wantBody.set(msg.params.requestId, entry);
+            }
+        }
+        if (msg.method === "Network.loadingFinished" && wantBody.has(msg.params.requestId)) {
+            const entry = wantBody.get(msg.params.requestId);
+            wantBody.delete(msg.params.requestId);
+            send("Network.getResponseBody", { requestId: msg.params.requestId }).then((got) => {
+                entry.body = got?.body ?? "";
             });
         }
     };
@@ -3671,7 +3684,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Unavailable` for the unknown line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; the unknown line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -3725,12 +3738,16 @@ const flows = {
                     surface: "#fbf9f4",
                     border: "#d9d3c4",
                     text: "#1e3522",
+                    muted: "#56664f",
+                    tertiary: "#7db53c",
                 },
                 dark: {
                     primary: "#8cc04a",
                     surface: "#326e43",
                     border: "#77a56a",
                     text: "#f3efe4",
+                    muted: "#e0e8d8",
+                    tertiary: "#8cc04a",
                 },
             };
             const cartCalls = (from) =>
@@ -4402,12 +4419,13 @@ const flows = {
                         JSON.stringify(filled.rows.map((row) => [row.subtotal, row.geo.font])),
                     );
                     check(
-                        "ECA-21: the subtotal is one right-aligned line inside its row (right edge in the row, left of nothing, no wrap, no overflow) in the Text colour",
+                        "ECA-21: the subtotal is one right-aligned line inside its row (right edge in the row, at the row end below 768px and before REMOVE from 768px, no wrap, no overflow) in the Text colour",
                         filled.rows.every(
                             (row) =>
                                 row.geo.align === "right" &&
                                 row.geo.subRight <= row.geo.rowRight &&
-                                row.geo.subRight >= row.geo.rowRight - 1 &&
+                                // ECA-23: from 768px REMOVE takes the last column, so the subtotal ends before it.
+                                (width >= 768 || row.geo.subRight >= row.geo.rowRight - 1) &&
                                 row.geo.subH <= 46 &&
                                 row.geo.rowOverflow <= 0 &&
                                 row.geo.color === rgb(TOKENS[theme].text),
@@ -4989,6 +5007,471 @@ const flows = {
                     );
                     pauser.close();
                     pauser = null;
+                    // ---- ECA-23: REMOVE takes one line out of the cart ----
+                    // The ECA-20 error step removed B through the API, so B goes back first. The cart is
+                    // then A x3, the unknown line x4 and B x1. Order of the removals: the unknown line,
+                    // B, then A (the last one).
+                    const removeUrlOf = (id) => `${base}/cart/${id}/remove-from-cart`;
+                    const removeCallsSince = (from) =>
+                        net.requests
+                            .slice(from)
+                            .filter(
+                                (r) => r.method === "PATCH" && r.url.endsWith("/remove-from-cart"),
+                            );
+                    const answerOf = async (from) => {
+                        const until = Date.now() + 8000;
+                        while (Date.now() < until) {
+                            const got = net.responses
+                                .slice(from)
+                                .find(
+                                    (r) =>
+                                        r.type !== "Preflight" &&
+                                        r.url.endsWith("/remove-from-cart") &&
+                                        r.body !== undefined,
+                                );
+                            if (got) return { status: got.status, body: JSON.parse(got.body) };
+                            await sleep(50);
+                        }
+                        return null;
+                    };
+                    const removeApi = async (id, token) => {
+                        const res = await fetch(removeUrlOf(id), {
+                            method: "PATCH",
+                            headers: as(token),
+                        });
+                        const body = await res.json();
+                        return { status: res.status, text: body.error ?? body.message ?? null };
+                    };
+                    const refused = [
+                        ["not an id", "not-an-id", shopperAuth.token, 400, "Invalid product ID"],
+                        [
+                            "not in the cart",
+                            "6650a1b2c3d4e5f6071829fe",
+                            shopperAuth.token,
+                            404,
+                            "Item not found in cart",
+                        ],
+                        ["the seed admin", productB._id, adminAuth.token, 403, "Action Forbidden"],
+                    ];
+                    const refusedAnswers = [];
+                    for (const [label, id, token] of refused) {
+                        refusedAnswers.push([label, await removeApi(id, token)]);
+                    }
+                    check(
+                        "ECA-23 API: remove-from-cart answers 400 `Invalid product ID` for a bad id, 404 `Item not found in cart` for a product not in the cart, 403 for the seed admin (server text)",
+                        refused.every(
+                            ([label, , , status, message], i) =>
+                                refusedAnswers[i][0] === label &&
+                                refusedAnswers[i][1].status === status &&
+                                refusedAnswers[i][1].text === message,
+                        ),
+                        JSON.stringify(refusedAnswers),
+                    );
+                    const readded = await fetch(`${base}/cart/add-to-cart`, {
+                        method: "POST",
+                        headers: as(shopperAuth.token),
+                        body: JSON.stringify({
+                            productId: productB._id,
+                            quantity: 1,
+                            subtotal: PRICE_B,
+                        }),
+                    });
+                    const cartR0 = await currentCart();
+                    check(
+                        "ECA-23 API: B is added back (201); the cart now has 3 lines: A x3, the unknown line x4, B x1, and the refused calls changed nothing",
+                        readded.status === 201 &&
+                            cartR0.cartItems.length === 3 &&
+                            sumOf(cartR0, "quantity") === 8,
+                        JSON.stringify(cartR0.cartItems.map((i) => [i.quantity, i.subtotal])),
+                    );
+
+                    const rview = () =>
+                        page.run(`(() => {
+                            const r = (el) => {
+                                const b = el.getBoundingClientRect();
+                                return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height };
+                            };
+                            const rows = [...document.querySelectorAll(".cm-cart-row")].map((row) => {
+                                const rm = row.querySelector(".cm-cart-remove");
+                                const cs = getComputedStyle(rm);
+                                return {
+                                    name: row.querySelector(".cm-cart-name").textContent.trim(),
+                                    subtotal: row.querySelector(".cm-cart-subtotal").textContent.trim(),
+                                    subRect: r(row.querySelector(".cm-cart-subtotal")),
+                                    qtyRect: r(row.querySelector(".cm-cart-qty")),
+                                    stepOff: [...row.querySelectorAll(".cm-qty-btn")].every((b) => b.disabled),
+                                    stepOn: [...row.querySelectorAll(".cm-qty-btn")].some((b) => !b.disabled),
+                                    error: row.querySelector('[role="alert"]')?.textContent.trim() ?? null,
+                                    remove: {
+                                        tag: rm.tagName,
+                                        type: rm.getAttribute("type"),
+                                        label: rm.getAttribute("aria-label"),
+                                        text: rm.textContent.trim(),
+                                        disabled: rm.disabled,
+                                        rect: r(rm),
+                                        underline: cs.textDecorationLine,
+                                        color: cs.color,
+                                        transform: cs.textTransform,
+                                    },
+                                };
+                            });
+                            const sum = document.querySelector(".cm-cart-summary");
+                            const banner = document.querySelector(".cm-cart-page > .cm-removed");
+                            const layout = document.querySelector(".cm-cart-layout");
+                            const list = document.querySelector(".cm-cart-list");
+                            const empty = document.querySelector(".cm-cart-empty");
+                            return {
+                                rows,
+                                summary: sum
+                                    ? [...sum.querySelectorAll(".cm-cart-summary-line span")].map((el) => el.textContent.trim())
+                                    : null,
+                                banner: banner && {
+                                    text: banner.textContent.trim().replace(/\\s+/g, " "),
+                                    role: banner.getAttribute("role"),
+                                    background: getComputedStyle(banner).backgroundColor,
+                                    icon: !!banner.querySelector("i.bi-check-circle"),
+                                    rect: r(banner),
+                                    layoutRect: layout && r(layout),
+                                    listRect: list && r(list),
+                                    summaryRect: sum && r(sum),
+                                },
+                                empty: empty && {
+                                    title: empty.querySelector(".cm-cart-empty-title")?.textContent.trim(),
+                                    text: empty.querySelector(".cm-cart-empty-text")?.textContent.trim(),
+                                    link: empty.querySelector("a")?.textContent.trim(),
+                                },
+                                title: document.querySelector(".cm-cart-title")?.textContent.trim(),
+                                badge: document.querySelector(".cm-nav .cm-cart-count")?.textContent.trim() ?? null,
+                                overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                                active: document.activeElement?.className ?? null,
+                            };
+                        })()`);
+                    const clickRemove = (name) =>
+                        page.run(
+                            `document.querySelector('main button[aria-label=${q(`Remove ${name}`)}]').click()`,
+                        );
+                    await open("/cart", ".cm-cart-row");
+                    await page.until(
+                        `document.querySelectorAll(".cm-cart-row").length === 3 && [...document.querySelectorAll(".cm-cart-name")].every((el) => el.textContent.trim())`,
+                        "three cart rows with names",
+                        10000,
+                    );
+                    const r0 = await rview();
+                    const cartRows = r0.rows;
+                    const geoOk = (row) => {
+                        const rm = row.remove.rect;
+                        return width >= 768
+                            ? rm.l >= row.subRect.r - 1 &&
+                                  rm.t < row.subRect.b &&
+                                  rm.b > row.subRect.t
+                            : rm.t >= row.qtyRect.b - 1 && Math.abs(rm.l - row.qtyRect.l) <= 8;
+                    };
+                    check(
+                        "ECA-23: every row has a REMOVE button (type button, text Remove, aria-label `Remove <name>`; `Remove Unavailable` for the unknown line)",
+                        cartRows.length === 3 &&
+                            cartRows.every(
+                                (row) =>
+                                    row.remove.tag === "BUTTON" &&
+                                    row.remove.type === "button" &&
+                                    row.remove.text === "Remove" &&
+                                    row.remove.label === `Remove ${row.name}`,
+                            ) &&
+                            cartRows.some((row) => row.remove.label === "Remove Unavailable"),
+                        JSON.stringify(cartRows.map((row) => row.remove.label)),
+                    );
+                    check(
+                        width >= 768
+                            ? "ECA-23: at this width REMOVE is right of the row subtotal, on its line (Figma 20:4773)"
+                            : "ECA-23: at this width REMOVE is under the stepper, left aligned (Figma 20:5037)",
+                        cartRows.every(geoOk),
+                        JSON.stringify(
+                            cartRows.map((row) => ({
+                                remove: row.remove.rect,
+                                subtotal: row.subRect,
+                                qty: row.qtyRect,
+                            })),
+                        ),
+                    );
+                    check(
+                        "ECA-23: REMOVE has a hit area of at least 44x44, is underlined, uppercase and in the Text Muted token; nothing scrolls sideways",
+                        cartRows.every(
+                            (row) =>
+                                row.remove.rect.w >= 44 &&
+                                row.remove.rect.h >= 44 &&
+                                row.remove.underline.includes("underline") &&
+                                row.remove.transform === "uppercase" &&
+                                row.remove.color === rgb(TOKENS[theme].muted),
+                        ) && r0.overflow <= 0,
+                        JSON.stringify({
+                            color: cartRows[0].remove.color,
+                            want: rgb(TOKENS[theme].muted),
+                            size: [cartRows[0].remove.rect.w, cartRows[0].remove.rect.h],
+                            overflow: r0.overflow,
+                        }),
+                    );
+                    screenshots.push(await shot(`cart-remove-${theme}-${width}`, { full: true }));
+
+                    // -- 1: the unknown line (Unavailable), with the PATCH held --
+                    const sumBefore1 = dollars(r0.summary[3]);
+                    const cartBefore1 = await currentCart();
+                    const removePauser = await pausePatches(
+                        state,
+                        `${base}/cart/*/remove-from-cart`,
+                    );
+                    let r1;
+                    let after1;
+                    let got1;
+                    let cart1;
+                    let mark1;
+                    try {
+                        mark1 = net.requests.length;
+                        removePauser.hold();
+                        await clickRemove("Unavailable");
+                        await removePauser.paused();
+                        r1 = await rview();
+                        // A second click and a click on another REMOVE while the PATCH is held.
+                        await page.run(
+                            `document.querySelector('main button[aria-label="Remove Unavailable"]').click()`,
+                        );
+                        await clickRemove(productB.name);
+                        await sleep(400);
+                        check(
+                            "ECA-23: while the PATCH is paused every REMOVE and stepper button is disabled, no row has gone, TOTAL and the badge are unchanged, and a second click sends no second PATCH",
+                            removeCallsSince(mark1).length === 1 &&
+                                r1.rows.length === 3 &&
+                                r1.rows.every((row) => row.remove.disabled && row.stepOff) &&
+                                r1.summary[3] === r0.summary[3] &&
+                                r1.badge === r0.badge,
+                            JSON.stringify({
+                                patches: removeCallsSince(mark1).length,
+                                disabled: r1.rows.map((row) => [row.remove.disabled, row.stepOff]),
+                                total: r1.summary[3],
+                                badge: r1.badge,
+                            }),
+                        );
+                        check(
+                            "ECA-23: no GET /cart/get-cart was sent before the PATCH answered",
+                            net.requests
+                                .slice(mark1)
+                                .filter((r) => r.url === `${base}/cart/get-cart`).length === 0,
+                            "none before the answer",
+                        );
+                        removePauser.release();
+                        await page.until(
+                            `document.querySelectorAll(".cm-cart-row").length === 2 && !document.querySelector(".cm-cart-remove").disabled`,
+                            "the unknown row to go",
+                            10000,
+                        );
+                        await sleep(300);
+                    } finally {
+                        removePauser.close();
+                    }
+                    after1 = await rview();
+                    got1 = await answerOf(mark1);
+                    cart1 = await currentCart();
+                    const sentRemove1 = removeCallsSince(mark1);
+                    const remaining1 = cart1.cartItems.reduce((n, i) => n + i.subtotal, 0);
+                    check(
+                        "ECA-23 AC1: the unknown line is gone from the page and from GET /cart/get-cart; exactly one PATCH /cart/<id>/remove-from-cart, answered 200 `Item removed from cart successfully`",
+                        after1.rows.every((row) => row.name !== "Unavailable") &&
+                            !cart1.cartItems.some((i) => i.productId === MISSING_ID) &&
+                            cartBefore1.cartItems.some((i) => i.productId === MISSING_ID) &&
+                            sentRemove1.length === 1 &&
+                            sentRemove1[0].url === removeUrlOf(MISSING_ID) &&
+                            got1?.status === 200 &&
+                            got1.body.message === "Item removed from cart successfully",
+                        JSON.stringify({
+                            rows: after1.rows.map((row) => row.name),
+                            sent: sentRemove1.map((r) => r.url.replace(base, "")),
+                            status: got1?.status,
+                            message: got1?.body?.message,
+                        }),
+                    );
+                    check(
+                        "ECA-23 AC2/AC5: TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals == the old TOTAL minus the removed subtotal; Items == the total quantity; the badge follows",
+                        got1 &&
+                            after1.summary[3] === usd.format(got1.body.updatedCart.totalPrice) &&
+                            after1.summary[3] === usd.format(cart1.totalPrice) &&
+                            toCents(got1.body.updatedCart.totalPrice) === toCents(remaining1) &&
+                            toCents(dollars(after1.summary[3])) ===
+                                after1.rows.reduce(
+                                    (n, row) => n + toCents(dollars(row.subtotal)),
+                                    0,
+                                ) &&
+                            toCents(dollars(after1.summary[3])) ===
+                                toCents(sumBefore1) -
+                                    toCents(
+                                        cartBefore1.cartItems.find(
+                                            (i) => i.productId === MISSING_ID,
+                                        ).subtotal,
+                                    ) &&
+                            after1.summary[1] === String(sumOf(cart1, "quantity")) &&
+                            after1.badge === String(sumOf(cart1, "quantity")),
+                        JSON.stringify({
+                            total: after1.summary[3],
+                            patch: got1?.body?.updatedCart?.totalPrice,
+                            get: cart1.totalPrice,
+                            items: after1.summary[1],
+                            badge: after1.badge,
+                            was: sumBefore1,
+                        }),
+                    );
+                    check(
+                        "ECA-23: an Unavailable row shows no banner; the focus moved to the page heading; REMOVE and the steppers are enabled again",
+                        after1.banner === null &&
+                            String(after1.active).includes("cm-cart-title") &&
+                            after1.rows.every((row) => !row.remove.disabled && row.stepOn),
+                        JSON.stringify({ banner: after1.banner, active: after1.active }),
+                    );
+
+                    // -- 2: B, with a name: the green banner and one row left --
+                    const lineBBefore = lineB(cart1);
+                    const mark2 = net.requests.length;
+                    await clickRemove(productB.name);
+                    await page.until(
+                        `document.querySelectorAll(".cm-cart-row").length === 1 && !!document.querySelector(".cm-cart-page > .cm-removed")`,
+                        "B to go and the banner to show",
+                        10000,
+                    );
+                    await sleep(300);
+                    const after2 = await rview();
+                    const got2 = await answerOf(mark2);
+                    const cart2 = await currentCart();
+                    check(
+                        "ECA-23 AC1: B is gone from the page and from GET /cart/get-cart; one PATCH to its id, 200; its line is not in updatedCart",
+                        after2.rows.every((row) => row.name !== productB.name) &&
+                            !cart2.cartItems.some((i) => i.productId === productB._id) &&
+                            !!lineBBefore &&
+                            removeCallsSince(mark2).length === 1 &&
+                            removeCallsSince(mark2)[0].url === removeUrlOf(productB._id) &&
+                            got2?.status === 200 &&
+                            !got2.body.updatedCart.cartItems.some(
+                                (i) => i.productId === productB._id,
+                            ),
+                        JSON.stringify({
+                            rows: after2.rows.map((row) => row.name),
+                            status: got2?.status,
+                        }),
+                    );
+                    check(
+                        "ECA-23 AC2: TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == A's row subtotal; Items and the badge == A's quantity",
+                        got2 &&
+                            after2.summary[3] === usd.format(got2.body.updatedCart.totalPrice) &&
+                            after2.summary[3] === usd.format(cart2.totalPrice) &&
+                            after2.summary[3] === after2.rows[0].subtotal &&
+                            after2.summary[1] === String(sumOf(cart2, "quantity")) &&
+                            after2.badge === String(sumOf(cart2, "quantity")),
+                        JSON.stringify({
+                            total: after2.summary[3],
+                            row: after2.rows[0]?.subtotal,
+                            items: after2.summary[1],
+                            badge: after2.badge,
+                        }),
+                    );
+                    check(
+                        "ECA-23 AC4: the green banner `<name> removed from your cart.` (role status, check icon, Leaf token fill) sits above the list and holds the focus; one row is left",
+                        after2.banner?.text === `${productB.name} removed from your cart.` &&
+                            after2.banner.role === "status" &&
+                            after2.banner.icon &&
+                            after2.banner.background === rgb(TOKENS[theme].tertiary) &&
+                            String(after2.active).includes("cm-removed") &&
+                            after2.rows.length === 1 &&
+                            after2.overflow <= 0,
+                        JSON.stringify({ banner: after2.banner, active: after2.active }),
+                    );
+                    {
+                        const b = after2.banner?.rect;
+                        const lay = after2.banner?.layoutRect;
+                        const list = after2.banner?.listRect;
+                        const sum = after2.banner?.summaryRect;
+                        const near = (x, y) => Math.abs(x - y) <= 1;
+                        const spans = !!b && !!lay && near(b.w, lay.w) && near(b.l, lay.l);
+                        const above = !!b && !!list && !!sum && b.b <= list.t && b.b <= sum.t;
+                        // 1024px and up the summary is a right column; below it sits under the list.
+                        const aligned =
+                            !!list &&
+                            !!sum &&
+                            (width >= 1024 ? near(list.t, sum.t) : sum.t >= list.b);
+                        check(
+                            width >= 1024
+                                ? "ECA-23 AC4: at this width the banner spans the whole layout (list + summary) above both columns, and the list top equals the ORDER SUMMARY top (Figma 20:4921)"
+                                : "ECA-23 AC4: at this width the banner spans the layout above the list and the summary sits under the list (Figma 20:5181)",
+                            spans && above && aligned,
+                            JSON.stringify({ banner: b, layout: lay, list, summary: sum }),
+                        );
+                    }
+                    screenshots.push(await shot(`cart-removed-${theme}-${width}`, { full: true }));
+
+                    // -- 3: A, the last line: the empty state in place, no reload --
+                    await page.run(
+                        `window.__noReload = "still here"; window.__navEntries = performance.getEntriesByType("navigation").length;`,
+                    );
+                    const mark3 = net.requests.length;
+                    await clickRemove(product.name);
+                    await page.until(
+                        `!!document.querySelector(".cm-cart-empty")`,
+                        "the empty state",
+                        10000,
+                    );
+                    await sleep(300);
+                    const after3 = await rview();
+                    const got3 = await answerOf(mark3);
+                    const noReload = await page.run(
+                        `({ marker: window.__noReload ?? null, same: window.__navEntries === performance.getEntriesByType("navigation").length })`,
+                    );
+                    const cart3 = await fetch(`${base}/cart/get-cart`, {
+                        headers: as(shopperAuth.token),
+                    });
+                    const cart3Body = await cart3.json();
+                    check(
+                        "ECA-23 AC3/AC6: removing the last line shows exactly `Nothing in the bowl yet` and `Your cart is empty.` with KEEP SHOPPING, no rows, no summary, no banner, and the badge is gone",
+                        after3.empty?.title === "Nothing in the bowl yet" &&
+                            after3.empty.text === "Your cart is empty." &&
+                            after3.empty.link === "Keep shopping" &&
+                            after3.rows.length === 0 &&
+                            after3.summary === null &&
+                            after3.banner === null &&
+                            after3.badge === null &&
+                            after3.overflow <= 0,
+                        JSON.stringify({ empty: after3.empty, badge: after3.badge }),
+                    );
+                    check(
+                        "ECA-23 AC6: no reload happened (the window marker survived, the navigation entry count is the same), one PATCH was sent and answered 200 with cartItems [] and totalPrice 0",
+                        noReload.marker === "still here" &&
+                            noReload.same &&
+                            removeCallsSince(mark3).length === 1 &&
+                            got3?.status === 200 &&
+                            got3.body.updatedCart.cartItems.length === 0 &&
+                            got3.body.updatedCart.totalPrice === 0,
+                        JSON.stringify({
+                            noReload,
+                            sent: removeCallsSince(mark3).length,
+                            status: got3?.status,
+                        }),
+                    );
+                    check(
+                        "ECA-23 AC3: GET /cart/get-cart is 200 with cartItems [] and totalPrice 0 (or 404); the focus moved to the empty heading",
+                        ((cart3.status === 200 &&
+                            cart3Body.cart.cartItems.length === 0 &&
+                            cart3Body.cart.totalPrice === 0) ||
+                            cart3.status === 404) &&
+                            String(after3.active).includes("cm-cart-empty-title"),
+                        JSON.stringify({ status: cart3.status, active: after3.active }),
+                    );
+                    screenshots.push(
+                        await shot(`cart-removed-empty-${theme}-${width}`, { full: true }),
+                    );
+                    await open("/cart", ".cm-cart-empty");
+                    const reloaded = await rview();
+                    check(
+                        "ECA-23 AC3: after a reload the empty state is still shown",
+                        reloaded.empty?.title === "Nothing in the bowl yet" &&
+                            reloaded.empty.text === "Your cart is empty." &&
+                            reloaded.rows.length === 0 &&
+                            reloaded.badge === null,
+                        JSON.stringify({ empty: reloaded.empty }),
+                    );
+
                     check(
                         "no console errors",
                         page.consoleErrors.length === errorsBefore,

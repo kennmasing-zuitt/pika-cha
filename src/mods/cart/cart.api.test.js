@@ -5,12 +5,14 @@ import {
     addedCart201,
     cartNotFound404,
     cartWithItems200,
+    invalidProductId400,
     itemNotFound404,
     quantityInvalid400,
     quantityUpdatedUp200,
+    removedFirst200,
 } from "../../mocks/cart.js";
 import { serverError } from "../../mocks/products.js";
-import { addToCart, getCart, updateCartQuantity } from "./cart.api.js";
+import { addToCart, getCart, removeFromCart, updateCartQuantity } from "./cart.api.js";
 
 const original = api.defaults.adapter;
 afterEach(() => {
@@ -101,5 +103,41 @@ describe("updateCartQuantity", () => {
         await expect(updateCartQuantity({ productId: "p1", newQuantity: 2 })).rejects.toMatchObject(
             { response: { status: 404, data: itemNotFound404 } },
         );
+    });
+});
+
+describe("removeFromCart", () => {
+    const url = "/cart/6650a1b2c3d4e5f607182962/remove-from-cart";
+
+    it("sends a PATCH to /cart/<id>/remove-from-cart with no body and returns the 200 body", async () => {
+        let seen;
+        const inner = fakeAdapter({ [`PATCH ${url}`]: { status: 200, data: removedFirst200 } });
+        api.defaults.adapter = (config) => {
+            seen = config;
+            return inner(config);
+        };
+        const body = await removeFromCart("6650a1b2c3d4e5f607182962");
+        expect(seen.method).toBe("patch");
+        expect(seen.url).toBe(url);
+        expect(seen.data).toBeUndefined();
+        expect(body).toEqual(removedFirst200);
+    });
+
+    it("rejects with the server's 400 { error }", async () => {
+        api.defaults.adapter = fakeAdapter({
+            "PATCH /cart/nope/remove-from-cart": { status: 400, data: invalidProductId400 },
+        });
+        await expect(removeFromCart("nope")).rejects.toMatchObject({
+            response: { status: 400, data: invalidProductId400 },
+        });
+    });
+
+    it("rejects with the server's 404 { message }", async () => {
+        api.defaults.adapter = fakeAdapter({
+            [`PATCH ${url}`]: { status: 404, data: itemNotFound404 },
+        });
+        await expect(removeFromCart("6650a1b2c3d4e5f607182962")).rejects.toMatchObject({
+            response: { status: 404, data: itemNotFound404 },
+        });
     });
 });

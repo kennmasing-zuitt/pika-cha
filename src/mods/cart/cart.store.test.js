@@ -5,9 +5,12 @@ import { api } from "../../api.js";
 import {
     cartNotFound404,
     cartWithItems200,
+    invalidProductId400,
     itemNotFound404,
     quantityInvalid400,
     quantityUpdatedUp200,
+    removedFirst200,
+    removedLast200,
 } from "../../mocks/cart.js";
 import { fakeAdapter } from "../../mocks/http.js";
 import { activeProducts, serverError } from "../../mocks/products.js";
@@ -327,6 +330,97 @@ describe("cart store", () => {
             await flushPromises();
             expect(cart.rowErrors).toEqual({});
             expect(cart.updating).toBe("");
+        });
+    });
+
+    describe("remove", () => {
+        const removeUrl = `PATCH /cart/${product._id}/remove-from-cart`;
+        const removes = () => calls.filter((c) => c.includes("remove-from-cart"));
+        const afterRemove = {
+            "GET /cart/get-cart": { status: 200, data: { cart: removedFirst200.updatedCart } },
+        };
+
+        it("takes the cart from updatedCart, drops the count, sends one PATCH then one GET", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            expect(cart.count).toBe(3);
+            calls.length = 0;
+            serve({ ...afterRemove, [removeUrl]: { status: 200, data: removedFirst200 } });
+            expect(await cart.remove(product._id)).toBe(true);
+            expect(cart.cart.cartItems.map((i) => i.productId)).not.toContain(product._id);
+            expect(cart.cart.totalPrice).toBe(1200);
+            expect(cart.count).toBe(1);
+            expect(cartCalls()).toEqual([removeUrl, "GET /cart/get-cart"]);
+            expect(removes()).toHaveLength(1);
+        });
+
+        it("a second call while one is running sends nothing", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            calls.length = 0;
+            let release;
+            let sent = 0;
+            const inner = fakeAdapter(
+                { ...afterRemove, [removeUrl]: { status: 200, data: removedFirst200 } },
+                calls,
+            );
+            api.defaults.adapter = async (config) => {
+                if (config.method === "patch") {
+                    sent += 1;
+                    await new Promise((r) => (release = r));
+                }
+                return inner(config);
+            };
+            const first = cart.remove(product._id);
+            expect(cart.updating).toBe(product._id);
+            expect(await cart.remove(product._id)).toBe(false);
+            expect(await cart.remove("6650a1b2c3d4e5f607182963")).toBe(false);
+            await flushPromises();
+            expect(sent).toBe(1);
+            release();
+            expect(await first).toBe(true);
+            expect(cart.updating).toBe("");
+        });
+
+        it("keeps the old cart and shows the server text on a 404", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            serve({ ...getOk, [removeUrl]: { status: 404, data: itemNotFound404 } });
+            expect(await cart.remove(product._id)).toBe(false);
+            expect(cart.rowErrors[product._id]).toBe("Item not found in cart");
+            expect(cart.count).toBe(3);
+            expect(cart.updating).toBe("");
+        });
+
+        it("uses the { error } text of a 400", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            serve({ ...getOk, [removeUrl]: { status: 400, data: invalidProductId400 } });
+            await cart.remove(product._id);
+            expect(cart.rowErrors[product._id]).toBe("Invalid product ID");
+        });
+
+        it("clears that row's old error on success", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            serve({ ...getOk, [removeUrl]: { status: 404, data: itemNotFound404 } });
+            await cart.remove(product._id);
+            serve({ ...afterRemove, [removeUrl]: { status: 200, data: removedFirst200 } });
+            await cart.remove(product._id);
+            expect(cart.rowErrors).toEqual({});
+        });
+
+        it("removing the last line leaves count 0 and an empty cartItems", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            serve({
+                "GET /cart/get-cart": { status: 200, data: { cart: removedLast200.updatedCart } },
+                [removeUrl]: { status: 200, data: removedLast200 },
+            });
+            expect(await cart.remove(product._id)).toBe(true);
+            expect(cart.cart.cartItems).toEqual([]);
+            expect(cart.count).toBe(0);
+            expect(cart.cart.totalPrice).toBe(0);
         });
     });
 });
