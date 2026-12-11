@@ -53,6 +53,45 @@ describe("OrderSummary", () => {
         });
     });
 
+    describe("check out", () => {
+        it("shows a primary CHECK OUT button between TOTAL and CLEAR CART that emits checkout", async () => {
+            const w = show({ count: 3, total: 10 });
+            const button = w.find("button.cm-cart-checkout");
+            expect(button.text()).toBe("Check out");
+            expect(button.classes()).toContain("btn-primary");
+            expect(button.attributes("type")).toBe("button");
+            const at = (cls) =>
+                w.findAll(".cm-cart-summary > *").findIndex((el) => el.classes().includes(cls));
+            expect(at("cm-cart-summary-total")).toBeGreaterThan(-1);
+            expect(at("cm-cart-summary-total")).toBeLessThan(at("cm-cart-checkout"));
+            expect(at("cm-cart-checkout")).toBeLessThan(at("cm-cart-clear"));
+            await button.trigger("click");
+            expect(w.emitted("checkout")).toHaveLength(1);
+        });
+
+        it.each([["busy"], ["checkingOut"]])(
+            "is disabled while %s and emits nothing",
+            async (prop) => {
+                const w = show({ count: 3, total: 10, [prop]: true });
+                const button = w.find("button.cm-cart-checkout");
+                expect(button.attributes("disabled")).toBeDefined();
+                await button.trigger("click");
+                expect(w.emitted("checkout")).toBeUndefined();
+            },
+        );
+
+        it("is aria-busy only while checking out", async () => {
+            const w = show({ count: 3, total: 10 });
+            expect(w.find(".cm-cart-checkout").attributes("aria-busy")).toBe("false");
+            await w.setProps({ checkingOut: true });
+            expect(w.find(".cm-cart-checkout").attributes("aria-busy")).toBe("true");
+        });
+
+        it("is not rendered at count 0", () => {
+            expect(show({ count: 0, total: 0 }).find(".cm-cart-checkout").exists()).toBe(false);
+        });
+    });
+
     describe("stylesheet", () => {
         // jsdom does not load the stylesheet; the computed style is checked in the verify flow.
         const css = readFileSync(
@@ -76,6 +115,13 @@ describe("OrderSummary", () => {
             expect(rules.length).toBeGreaterThan(3);
             for (const rule of rules) expect(rule).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
             expect(block(".cm-confirm")).toContain("max-width: 480px");
+        });
+
+        it("styles .cm-cart-checkout full width with a 44px hit area and no hex colours", () => {
+            const rule = block(".cm-cart-checkout");
+            expect(rule).toContain("width: 100%");
+            expect(rule).toContain("min-height: 44px");
+            expect(rule).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
         });
 
         it("uses tokens, no hex colours, in the .cm-cart-summary rules", () => {

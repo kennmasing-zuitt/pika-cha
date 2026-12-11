@@ -200,3 +200,9 @@ export const cleared200 = {
 // PUT /cart/clear-cart -> 404 when the cart has no lines, or when the user has no cart at all.
 export const noItemsInCart404 = { message: "No items in cart." };
 export const cartNotFoundOnClear404 = { message: "Cart not found." };
+
+// ECA-25: POST /orders/checkout -> 201 { message } only: no order body, and the cart is NOT emptied
+// (controllers/order.js checkout). 404 when the cart has no lines; "Cart not found." (no cart) is
+// cartNotFoundOnClear404 above, same text.
+export const checkedOut201 = { message: "Ordered Successfully" };
+export const noItemsToCheckout404 = { message: "No Items to Checkout." };
