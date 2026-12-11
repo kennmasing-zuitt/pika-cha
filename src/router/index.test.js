@@ -44,6 +44,12 @@ describe("router", () => {
         expect(paths.Admin).toBe("admin");
     });
 
+    it("has the public Product route inside the app layout", () => {
+        const product = layout().children.find((r) => r.name === "Product");
+        expect(product.path).toBe("products/:productId");
+        expect(product.meta?.role).toBeUndefined();
+    });
+
     it("marks /admin as admin-only", () => {
         const admin = layout().children.find((r) => r.name === "Admin");
         expect(admin.meta.role).toBe("admin");
@@ -68,5 +74,11 @@ describe("admin guard", () => {
     it("leaves other routes open to a guest", async () => {
         expect((await goTo("/register")).name).toBe("Register");
         expect((await goTo("/")).name).toBe("Home");
+    });
+
+    it("opens /products/:id for a guest without a redirect", async () => {
+        const route = await goTo("/products/6650a1b2c3d4e5f607182931");
+        expect(route.name).toBe("Product");
+        expect(route.params.productId).toBe("6650a1b2c3d4e5f607182931");
     });
 });
