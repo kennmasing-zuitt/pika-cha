@@ -5,10 +5,12 @@ import {
     addedCart201,
     cartNotFound404,
     cartWithItems200,
+    itemNotFound404,
     quantityInvalid400,
+    quantityUpdatedUp200,
 } from "../../mocks/cart.js";
 import { serverError } from "../../mocks/products.js";
-import { addToCart, getCart } from "./cart.api.js";
+import { addToCart, getCart, updateCartQuantity } from "./cart.api.js";
 
 const original = api.defaults.adapter;
 afterEach(() => {
@@ -62,5 +64,42 @@ describe("addToCart", () => {
         ).rejects.toMatchObject({
             response: { status: 400, data: quantityInvalid400 },
         });
+    });
+});
+
+describe("updateCartQuantity", () => {
+    it("sends exactly productId and newQuantity and returns the 200 body", async () => {
+        let sent;
+        let method;
+        const inner = fakeAdapter({
+            "PATCH /cart/update-cart-quantity": { status: 200, data: quantityUpdatedUp200 },
+        });
+        api.defaults.adapter = (config) => {
+            sent = JSON.parse(config.data);
+            method = config.method;
+            return inner(config);
+        };
+        const body = await updateCartQuantity({ productId: "p1", newQuantity: 3 });
+        expect(method).toBe("patch");
+        expect(sent).toEqual({ productId: "p1", newQuantity: 3 });
+        expect(body).toEqual(quantityUpdatedUp200);
+    });
+
+    it("rejects with the server's 400", async () => {
+        api.defaults.adapter = fakeAdapter({
+            "PATCH /cart/update-cart-quantity": { status: 400, data: quantityInvalid400 },
+        });
+        await expect(updateCartQuantity({ productId: "p1", newQuantity: 0 })).rejects.toMatchObject(
+            { response: { status: 400, data: quantityInvalid400 } },
+        );
+    });
+
+    it("rejects with the server's 404", async () => {
+        api.defaults.adapter = fakeAdapter({
+            "PATCH /cart/update-cart-quantity": { status: 404, data: itemNotFound404 },
+        });
+        await expect(updateCartQuantity({ productId: "p1", newQuantity: 2 })).rejects.toMatchObject(
+            { response: { status: 404, data: itemNotFound404 } },
+        );
     });
 });

@@ -2,7 +2,13 @@ import { flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api } from "../../api.js";
-import { cartNotFound404, cartWithItems200 } from "../../mocks/cart.js";
+import {
+    cartNotFound404,
+    cartWithItems200,
+    itemNotFound404,
+    quantityInvalid400,
+    quantityUpdatedUp200,
+} from "../../mocks/cart.js";
 import { fakeAdapter } from "../../mocks/http.js";
 import { activeProducts, serverError } from "../../mocks/products.js";
 import { adminDetails, shopperDetails } from "../../mocks/users.js";
@@ -176,5 +182,151 @@ describe("cart store", () => {
         expect(cart.count).toBe(2);
         await cart.add(product, 1);
         expect(cart.count).toBe(3);
+    });
+
+    describe("setQuantity", () => {
+        const patchOk = { status: 200, data: quantityUpdatedUp200 };
+        const patches = () => calls.filter((c) => c.startsWith("PATCH"));
+        // The PATCH answers when release() is called; every other route answers at once.
+        function hold(routes) {
+            const inner = fakeAdapter(routes, calls);
+            let release;
+            api.defaults.adapter = async (config) => {
+                if (config.method === "patch") {
+                    await new Promise((resolve) => (release = resolve));
+                }
+                return inner(config);
+            };
+            return () => release();
+        }
+
+        it("stores the server's updatedCart and the count follows, then reloads", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            // The reload fails here, so what the store holds can only come from the PATCH answer.
+            serve({
+                "GET /cart/get-cart": { status: 500, data: serverError },
+                "PATCH /cart/update-cart-quantity": patchOk,
+            });
+            calls.length = 0;
+            expect(await cart.setQuantity(product._id, 3)).toBe(true);
+            expect(cart.cart).toEqual(quantityUpdatedUp200.updatedCart);
+            expect(cart.count).toBe(4);
+            expect(calls).toEqual(["PATCH /cart/update-cart-quantity", "GET /cart/get-cart"]);
+        });
+
+        it("uses updatedCart as sent, with no recompute of subtotal or total", async () => {
+            const odd = structuredClone(quantityUpdatedUp200);
+            odd.updatedCart.totalPrice = 7777;
+            odd.updatedCart.cartItems[0].subtotal = 5401;
+            // Reload gives the same answer, so what the store holds is what the server said.
+            serve({
+                "GET /cart/get-cart": { status: 200, data: { cart: odd.updatedCart } },
+                "PATCH /cart/update-cart-quantity": { status: 200, data: odd },
+            });
+            const { cart } = await signIn(shopperDetails);
+            await cart.setQuantity(product._id, 3);
+            expect(cart.cart.totalPrice).toBe(7777);
+            expect(cart.cart.cartItems[0].subtotal).toBe(5401);
+            expect(cart.count).toBe(4);
+        });
+
+        it("sends one PATCH with exactly productId and newQuantity", async () => {
+            let body;
+            const inner = fakeAdapter(
+                { ...getOk, "PATCH /cart/update-cart-quantity": patchOk },
+                calls,
+            );
+            api.defaults.adapter = (config) => {
+                if (config.method === "patch") body = JSON.parse(config.data);
+                return inner(config);
+            };
+            const { cart } = await signIn(shopperDetails);
+            await cart.setQuantity(product._id, 3);
+            expect(patches()).toHaveLength(1);
+            expect(body).toEqual({ productId: product._id, newQuantity: 3 });
+        });
+
+        it("sets updating while pending and clears it after success", async () => {
+            const release = hold({ ...getOk, "PATCH /cart/update-cart-quantity": patchOk });
+            const { cart } = await signIn(shopperDetails);
+            const done = cart.setQuantity(product._id, 3);
+            await flushPromises();
+            expect(cart.updating).toBe(product._id);
+            release();
+            await done;
+            expect(cart.updating).toBe("");
+        });
+
+        it("refuses a second change while one runs", async () => {
+            const release = hold({ ...getOk, "PATCH /cart/update-cart-quantity": patchOk });
+            const { cart } = await signIn(shopperDetails);
+            const first = cart.setQuantity(product._id, 3);
+            await flushPromises();
+            expect(await cart.setQuantity(product._id, 4)).toBe(false);
+            release();
+            await first;
+            expect(patches()).toHaveLength(1);
+        });
+
+        it.each([
+            ["404 Item not found in cart", 404, itemNotFound404, "Item not found in cart"],
+            [
+                "400 Quantity must be a positive integer",
+                400,
+                quantityInvalid400,
+                "Quantity must be a positive integer",
+            ],
+        ])(
+            "on %s keeps the old cart, sets the row error and clears updating",
+            async (_n, status, data, message) => {
+                serve({ ...getOk, "PATCH /cart/update-cart-quantity": { status, data } });
+                const { cart } = await signIn(shopperDetails);
+                expect(await cart.setQuantity(product._id, 3)).toBe(false);
+                expect(cart.cart).toEqual(cartWithItems200.cart);
+                expect(cart.count).toBe(3);
+                expect(cart.rowErrors).toEqual({ [product._id]: message });
+                expect(cart.updating).toBe("");
+                expect(calls.filter((c) => c === "GET /cart/get-cart")).toHaveLength(1);
+            },
+        );
+
+        it("clears the row error after the next success", async () => {
+            serve({
+                ...getOk,
+                "PATCH /cart/update-cart-quantity": { status: 404, data: itemNotFound404 },
+            });
+            const { cart } = await signIn(shopperDetails);
+            await cart.setQuantity(product._id, 3);
+            expect(cart.rowErrors[product._id]).toBe("Item not found in cart");
+            serve({ ...getOk, "PATCH /cart/update-cart-quantity": patchOk });
+            await cart.setQuantity(product._id, 3);
+            expect(cart.rowErrors).toEqual({});
+        });
+
+        it.each([[0], [-1], [1.5], ["2"], [NaN], [undefined], [null]])(
+            "sends no request for %s",
+            async (value) => {
+                serve({ ...getOk, "PATCH /cart/update-cart-quantity": patchOk });
+                const { cart } = await signIn(shopperDetails);
+                expect(await cart.setQuantity(product._id, value)).toBe(false);
+                expect(patches()).toEqual([]);
+                expect(cart.updating).toBe("");
+            },
+        );
+
+        it("logout clears rowErrors and updating", async () => {
+            serve({
+                ...getOk,
+                "PATCH /cart/update-cart-quantity": { status: 404, data: itemNotFound404 },
+            });
+            const { auth, cart } = await signIn(shopperDetails);
+            await cart.setQuantity(product._id, 3);
+            expect(cart.rowErrors).not.toEqual({});
+            auth.logout();
+            await flushPromises();
+            expect(cart.rowErrors).toEqual({});
+            expect(cart.updating).toBe("");
+        });
     });
 });

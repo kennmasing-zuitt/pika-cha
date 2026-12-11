@@ -55,9 +55,12 @@
                         :key="item._id ?? item.productId"
                         :item="item"
                         :product="products.get(item.productId)"
+                        :busy="Boolean(cart.updating)"
+                        :error="cart.rowErrors[item.productId] ?? ''"
+                        @change="cart.setQuantity"
                     />
                 </ul>
-                <OrderSummary :count="cart.count" />
+                <OrderSummary :count="cart.count" :total="cart.cart?.totalPrice ?? 0" />
             </div>
         </template>
     </section>

@@ -19,3 +19,11 @@ export async function addToCart({ productId, quantity, subtotal }) {
     const { data } = await api.post("/cart/add-to-cart", { productId, quantity, subtotal });
     return data;
 }
+
+// PATCH /cart/update-cart-quantity { productId, newQuantity } -> 200 { message, updatedCart }
+// 400 { error } (bad id, quantity not a positive integer) | 404 { message } (no cart, item not in
+// cart, product not found) | 403 for admins. The server computes subtotal and totalPrice.
+export async function updateCartQuantity({ productId, newQuantity }) {
+    const { data } = await api.patch("/cart/update-cart-quantity", { productId, newQuantity });
+    return data;
+}

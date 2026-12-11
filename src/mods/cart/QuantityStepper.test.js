@@ -44,4 +44,39 @@ describe("QuantityStepper", () => {
         expect(minus.attributes("disabled")).toBeDefined();
         expect(plus.attributes("disabled")).toBeDefined();
     });
+
+    it("hideLabel hides the visible label but keeps it as the group's name", () => {
+        const wrapper = mount(QuantityStepper, { props: { modelValue: 2, hideLabel: true } });
+        const label = wrapper.find(".label");
+        expect(label.classes()).toContain("visually-hidden");
+        expect(label.text()).toBe("Quantity");
+        const group = wrapper.find("[role=group]");
+        expect(group.attributes("aria-labelledby")).toBe(label.attributes("id"));
+    });
+
+    it("the label is visible by default", () => {
+        const wrapper = mount(QuantityStepper);
+        expect(wrapper.find(".label").classes()).not.toContain("visually-hidden");
+    });
+
+    it("name puts the product in the button names", () => {
+        const wrapper = mount(QuantityStepper, { props: { modelValue: 2, name: "Uji" } });
+        expect(wrapper.find("button[aria-label='Decrease quantity of Uji']").exists()).toBe(true);
+        expect(wrapper.find("button[aria-label='Increase quantity of Uji']").exists()).toBe(true);
+    });
+
+    it("focus() goes to the used button, or to the other when it is disabled", async () => {
+        const wrapper = mount(QuantityStepper, {
+            props: { modelValue: 1 },
+            attachTo: document.body,
+        });
+        const { minus, plus } = buttons(wrapper);
+        wrapper.vm.focus("minus");
+        expect(document.activeElement).toBe(plus.element);
+        minus.element.focus();
+        await wrapper.setProps({ modelValue: 2 });
+        wrapper.vm.focus("minus");
+        expect(document.activeElement).toBe(minus.element);
+        wrapper.unmount();
+    });
 });
