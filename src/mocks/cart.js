@@ -92,3 +92,68 @@ export const quantityUpdatedDown200 = {
 export const itemNotFound404 = { message: "Item not found in cart" };
 export const cartNotFound404Update = { message: "Cart not found." };
 export const productNotFound404 = { message: "Product not found." };
+
+// ECA-21: cents-level prices. Server subtotal = quantity x price (3 x 19.99 = 59.97, 2 x 24.5 = 49).
+export const centsProducts = [
+    {
+        _id: "6650a1b2c3d4e5f607182971",
+        name: "Cents Harvest 30g",
+        description: "Priced to the cent.",
+        price: 19.99,
+        isActive: true,
+        createdOn: "2026-12-01T08:00:00.000Z",
+        __v: 0,
+    },
+    {
+        _id: "6650a1b2c3d4e5f607182972",
+        name: "Cents Blend 100g",
+        description: "Priced to the cent.",
+        price: 24.5,
+        isActive: true,
+        createdOn: "2026-12-01T08:05:00.000Z",
+        __v: 0,
+    },
+];
+
+// GET /cart/get-cart -> 200 for the cents products: 3 x 19.99 and 2 x 24.5.
+export const cartWithCents200 = {
+    cart: {
+        _id: "6650a1b2c3d4e5f607182981",
+        userId: "6650a1b2c3d4e5f607182951",
+        cartItems: [
+            {
+                productId: centsProducts[0]._id,
+                quantity: 3,
+                subtotal: 59.97,
+                _id: "6650a1b2c3d4e5f607182982",
+            },
+            {
+                productId: centsProducts[1]._id,
+                quantity: 2,
+                subtotal: 49,
+                _id: "6650a1b2c3d4e5f607182983",
+            },
+        ],
+        totalPrice: 108.97,
+        orderedOn: "2026-12-11T09:00:00.000Z",
+        __v: 0,
+    },
+};
+
+// PATCH /cart/update-cart-quantity -> 200: the first line + to 4 x 19.99 = 79.96, the second unchanged.
+export const centsUpdatedUp200 = {
+    message: "Item quantity updated successfully",
+    updatedCart: {
+        ...cartWithCents200.cart,
+        cartItems: [
+            {
+                productId: centsProducts[0]._id,
+                quantity: 4,
+                subtotal: 79.96,
+                _id: "6650a1b2c3d4e5f607182982",
+            },
+            cartWithCents200.cart.cartItems[1],
+        ],
+        totalPrice: 128.96,
+    },
+};

@@ -3671,7 +3671,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -3720,8 +3720,18 @@ const flows = {
             const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
             // theme.css values the cart page must use (Primary, Surface, Border).
             const TOKENS = {
-                light: { primary: "#345c36", surface: "#fbf9f4", border: "#d9d3c4" },
-                dark: { primary: "#8cc04a", surface: "#326e43", border: "#77a56a" },
+                light: {
+                    primary: "#345c36",
+                    surface: "#fbf9f4",
+                    border: "#d9d3c4",
+                    text: "#1e3522",
+                },
+                dark: {
+                    primary: "#8cc04a",
+                    surface: "#326e43",
+                    border: "#77a56a",
+                    text: "#f3efe4",
+                },
             };
             const cartCalls = (from) =>
                 net.requests.slice(from).filter((r) => r.url.startsWith(`${base}/cart/`));
@@ -4201,6 +4211,9 @@ const flows = {
                             each: body ? `${usd.format(body.price)} each` : null,
                             quantity: String(line.quantity),
                             subtotal: usd.format(line.subtotal),
+                            price: body ? body.price : null,
+                            rawQuantity: line.quantity,
+                            rawSubtotal: line.subtotal,
                         });
                     }
                     const totalQty = filledCart.cartItems.reduce((n, i) => n + i.quantity, 0);
@@ -4230,6 +4243,27 @@ const flows = {
                                 subtotal: row.querySelector(".cm-cart-subtotal").textContent.trim(),
                                 tinLoaded: !!tin && tin.naturalWidth > 0,
                                 qtyH: Math.round(r(row.querySelector(".cm-qty")).height),
+                                // ECA-21 geometry: where the subtotal sits in its row.
+                                geo: (() => {
+                                    const sub = r(row.querySelector(".cm-cart-subtotal"));
+                                    const qty = r(row.querySelector(".cm-qty"));
+                                    const box = r(row);
+                                    const each = row.querySelector(".cm-cart-each");
+                                    return {
+                                        rowRight: Math.round(box.right),
+                                        subRight: Math.round(sub.right),
+                                        subLeft: Math.round(sub.left),
+                                        subH: Math.round(sub.height),
+                                        qtyRight: Math.round(qty.right),
+                                        sameLine: Math.abs((sub.top + sub.bottom) / 2 - (qty.top + qty.bottom) / 2) <= 2,
+                                        eachRight: each ? Math.round(r(each).right) : null,
+                                        fontSize: getComputedStyle(row.querySelector(".cm-cart-subtotal")).fontSize,
+                                        align: getComputedStyle(row.querySelector(".cm-cart-subtotal")).textAlign,
+                                        color: getComputedStyle(row.querySelector(".cm-cart-subtotal")).color,
+                                        font: getComputedStyle(row.querySelector(".cm-cart-subtotal")).fontVariantNumeric,
+                                        rowOverflow: row.scrollWidth - row.clientWidth,
+                                    };
+                                })(),
                             };
                         });
                         const list = r(document.querySelector(".cm-cart-list"));
@@ -4334,6 +4368,71 @@ const flows = {
                         }),
                     );
                     screenshots.push(await shot(`cart-filled-${theme}-${width}`, { full: true }));
+
+                    // ---- ECA-21: every row's subtotal = quantity x price ----
+                    // Rows whose product answers 200 can be priced; the unknown line only shows the server value.
+                    const priced = filled.rows
+                        .map((row, i) => ({ row, want: wanted[i] }))
+                        .filter(({ want }) => want.price !== null);
+                    check(
+                        "ECA-21: every priced row shows usd(quantity x GET /products/:id price) == usd(GET /cart/get-cart subtotal), and the raw server subtotal is that product within a cent",
+                        priced.length === 2 &&
+                            priced.every(
+                                ({ row, want }) =>
+                                    row.subtotal === usd.format(want.rawQuantity * want.price) &&
+                                    row.subtotal === usd.format(want.rawSubtotal) &&
+                                    near(want.rawSubtotal, want.rawQuantity * want.price),
+                            ),
+                        JSON.stringify(
+                            priced.map(({ row, want }) => [
+                                row.subtotal,
+                                want.rawQuantity,
+                                want.price,
+                                want.rawSubtotal,
+                            ]),
+                        ),
+                    );
+                    check(
+                        "ECA-21: every subtotal (the unknown line too) is $, thousands separators and exactly 2 decimals, computed font-variant-numeric has tabular-nums",
+                        filled.rows.every(
+                            (row) =>
+                                /^\$\d{1,3}(,\d{3})*\.\d{2}$/.test(row.subtotal) &&
+                                row.geo.font.includes("tabular-nums"),
+                        ),
+                        JSON.stringify(filled.rows.map((row) => [row.subtotal, row.geo.font])),
+                    );
+                    check(
+                        "ECA-21: the subtotal is one right-aligned line inside its row (right edge in the row, left of nothing, no wrap, no overflow) in the Text colour",
+                        filled.rows.every(
+                            (row) =>
+                                row.geo.align === "right" &&
+                                row.geo.subRight <= row.geo.rowRight &&
+                                row.geo.subRight >= row.geo.rowRight - 1 &&
+                                row.geo.subH <= 46 &&
+                                row.geo.rowOverflow <= 0 &&
+                                row.geo.color === rgb(TOKENS[theme].text),
+                        ),
+                        JSON.stringify(filled.rows.map((row) => row.geo)),
+                    );
+                    check(
+                        "ECA-21: the subtotal sits on the stepper's line, to its right (390: price each is on the line above; 1440: right of the price each too)",
+                        filled.rows.every(
+                            (row) =>
+                                row.geo.sameLine &&
+                                row.geo.subLeft >= row.geo.qtyRight &&
+                                (width < 768 ||
+                                    row.geo.eachRight === null ||
+                                    row.geo.subLeft >= row.geo.eachRight),
+                        ),
+                        JSON.stringify(
+                            filled.rows.map((row) => [
+                                row.geo.sameLine,
+                                row.geo.subLeft,
+                                row.geo.qtyRight,
+                            ]),
+                        ),
+                    );
+                    screenshots.push(await shot(`cart-subtotal-${theme}-${width}`, { full: true }));
 
                     // ---- ECA-20: change the quantity of a line ----
                     // The cart is A x3, B x1, unknown x4. B is the line we change; A and the unknown
@@ -4550,6 +4649,17 @@ const flows = {
                         }),
                     );
                     check(
+                        "ECA-21: after + B's row shows usd(2 x GET /products/:id price) == usd(GET /cart/get-cart subtotal); A's row is still usd(3 x its price)",
+                        rowB(afterPlus).subtotal === usd.format(2 * PRICE_B) &&
+                            rowB(afterPlus).subtotal === usd.format(lineB(cartPlus).subtotal) &&
+                            afterPlus.rows[0].subtotal === usd.format(3 * PRICE) &&
+                            /^\$\d{1,3}(,\d{3})*\.\d{2}$/.test(rowB(afterPlus).subtotal),
+                        JSON.stringify({
+                            b: rowB(afterPlus).subtotal,
+                            a: afterPlus.rows[0].subtotal,
+                        }),
+                    );
+                    check(
                         "the other lines (A x3, unknown x4) show what the server has, unchanged by the click",
                         afterPlus.rows.every((row, i) => {
                             const line = cartPlus.cartItems[i];
@@ -4615,6 +4725,9 @@ const flows = {
                         }),
                     );
                     screenshots.push(await shot(`cart-quantity-${theme}-${width}`, { full: true }));
+                    screenshots.push(
+                        await shot(`cart-subtotal-changed-${theme}-${width}`, { full: true }),
+                    );
 
                     // 2 -> 1: the - button; at 1 it is disabled and a click sends nothing.
                     const minusMark = net.requests.length;
@@ -4637,6 +4750,16 @@ const flows = {
                             row: rowB(afterMinus),
                             summary: afterMinus.summary,
                             badge: afterMinus.badge,
+                        }),
+                    );
+                    check(
+                        "ECA-21: after - B's row shows usd(1 x its price) == usd(GET /cart/get-cart subtotal); A's row is unchanged",
+                        rowB(afterMinus).subtotal === usd.format(PRICE_B) &&
+                            rowB(afterMinus).subtotal === usd.format(lineB(cartMinus).subtotal) &&
+                            afterMinus.rows[0].subtotal === usd.format(3 * PRICE),
+                        JSON.stringify({
+                            b: rowB(afterMinus).subtotal,
+                            a: afterMinus.rows[0].subtotal,
                         }),
                     );
                     check(
