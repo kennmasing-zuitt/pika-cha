@@ -38,7 +38,7 @@ this workflow does not deploy or change the frozen backend.
 
 The workflow copies `index.html` to `404.html` for direct Vue route visits. Those
 visits render the app but retain GitHub Pages' HTTP 404 status. Builds are fresh
-from source; the currently committed `dist/` is not used or updated by the workflow.
+from source; `dist/` is build output and is not committed.
 
 ## Container migration (prepared, not cut over)
 

@@ -1,12 +1,14 @@
 // Mirrors what the server (controllers/user.js registerUser) counts: mobileNo is exactly 11
 // characters, password at least 8. The email is only checked for "not empty" so the server's
-// own `Invalid email format` can reach the page.
+// own `Invalid email format` can reach the page. `passwordConfirm` is checked here only (Figma's
+// sixth field, Kenneth 2026-12-11): the server never receives it.
 export const MESSAGES = {
     firstName: "Enter your first name.",
     lastName: "Enter your last name.",
     email: "Enter your email.",
     mobileNo: "Enter an 11-digit mobile number.",
     password: "Password must be at least 8 characters.",
+    passwordConfirm: "Passwords don't match.",
 };
 
 export function validateRegister(values) {
@@ -16,6 +18,12 @@ export function validateRegister(values) {
     }
     if (String(values.mobileNo ?? "").length !== 11) errors.mobileNo = MESSAGES.mobileNo;
     if (String(values.password ?? "").length < 8) errors.password = MESSAGES.password;
+    if (
+        String(values.passwordConfirm ?? "") !== String(values.password ?? "") ||
+        !values.passwordConfirm
+    ) {
+        errors.passwordConfirm = MESSAGES.passwordConfirm;
+    }
     return errors;
 }
 

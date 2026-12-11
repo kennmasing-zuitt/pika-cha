@@ -36,6 +36,7 @@ async function fill(wrapper, overrides = {}) {
         email: "ada@example.com",
         mobileNo: "09171234567",
         password: "abcdefgh",
+        passwordConfirm: overrides.password ?? "abcdefgh",
         ...overrides,
     };
     for (const [name, value] of Object.entries(values)) {
@@ -49,10 +50,10 @@ const submit = async (wrapper) => {
 };
 
 describe("RegisterPage", () => {
-    it("shows five inputs, each with a label", async () => {
+    it("shows six inputs, each with a label", async () => {
         const { wrapper } = await open({});
         const inputs = wrapper.findAll("input");
-        expect(inputs).toHaveLength(5);
+        expect(inputs).toHaveLength(6);
         const labels = inputs.map((input) =>
             wrapper.find(`label[for="${input.attributes("id")}"]`),
         );
@@ -62,6 +63,7 @@ describe("RegisterPage", () => {
             "Email",
             "Mobile number",
             "Password",
+            "Confirm password",
         ]);
         expect(wrapper.find("h1").text()).toBe("Register");
         expect(wrapper.findAll("main button")).toHaveLength(1);
@@ -90,8 +92,34 @@ describe("RegisterPage", () => {
     it("blocks empty fields and sends nothing", async () => {
         const { wrapper, calls } = await open({});
         await submit(wrapper);
-        expect(wrapper.findAll(".cm-field-error")).toHaveLength(5);
+        expect(wrapper.findAll(".cm-field-error")).toHaveLength(6);
         expect(calls).toEqual([]);
+    });
+
+    it("blocks a confirm password that doesn't match and sends nothing", async () => {
+        const { wrapper, calls } = await open({});
+        await fill(wrapper, { passwordConfirm: "abcdefgX" });
+        await submit(wrapper);
+        expect(wrapper.find("#register-passwordConfirm-error").text()).toBe(
+            "Passwords don't match.",
+        );
+        expect(wrapper.find("#register-passwordConfirm").attributes("aria-invalid")).toBe("true");
+        expect(calls).toEqual([]);
+    });
+
+    it("sends the five server fields only, never the confirm password", async () => {
+        const bodies = [];
+        const { wrapper } = await open({});
+        api.defaults.adapter = async (config) => {
+            bodies.push(JSON.parse(config.data));
+            return { status: 201, statusText: "201", data: registered201, headers: {}, config };
+        };
+        await fill(wrapper);
+        await submit(wrapper);
+        expect(bodies).toHaveLength(1);
+        expect(Object.keys(bodies[0]).sort()).toEqual(
+            ["email", "firstName", "lastName", "mobileNo", "password"].sort(),
+        );
     });
 
     it.each([

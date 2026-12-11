@@ -64,5 +64,5 @@ includes the password hash (never store or display it).
 
 ## Git
 
-- Branch per change, PR into `main`. `dist/` stays committed for now.
+- Branch per change, PR into `main`. Never commit `dist/`: Pages and the container build it from source.
 - Conventional commit messages (`feat:`, `fix:`, `docs:`).
