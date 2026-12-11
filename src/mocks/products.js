@@ -64,3 +64,6 @@ export const createdProduct201 = {
 export const nameRequired400 = { error: "Name must be a non-empty string" };
 export const descriptionRequired400 = { error: "Description must be a non-empty string" };
 export const priceInvalid400 = { error: "Price must be a non-negative number" };
+
+// PATCH /products/:productId/update -> 200 (controllers/product.js updateProduct): no product in the body.
+export const updated200 = { success: true, message: "Product updated successfully" };

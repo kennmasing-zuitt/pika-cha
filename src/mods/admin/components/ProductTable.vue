@@ -3,6 +3,7 @@
     import StatusChip from "./StatusChip.vue";
 
     defineProps({ products: { type: Array, required: true } });
+    defineEmits(["edit"]);
 </script>
 
 <template>
@@ -16,6 +17,7 @@
                 </th>
                 <th role="columnheader" scope="col">Price</th>
                 <th role="columnheader" scope="col">Status</th>
+                <th role="columnheader" scope="col" class="cm-admin-col-actions">Actions</th>
             </tr>
         </thead>
         <tbody role="rowgroup">
@@ -27,6 +29,16 @@
                 <td role="cell" class="cm-admin-price">{{ formatPrice(product.price) }}</td>
                 <td role="cell" class="cm-admin-status">
                     <StatusChip :active="product.isActive === true" />
+                </td>
+                <td role="cell" class="cm-admin-actions">
+                    <button
+                        class="cm-admin-edit"
+                        type="button"
+                        :aria-label="`Edit ${product.name}`"
+                        @click="$emit('edit', product)"
+                    >
+                        Edit
+                    </button>
                 </td>
             </tr>
         </tbody>

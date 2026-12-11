@@ -1150,6 +1150,23 @@ body {
     white-space: nowrap;
 }
 
+.cm-admin-edit {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--cm-radius-full);
+    background: transparent;
+    color: var(--text);
+    font: 500 0.75rem/1.2 var(--font-body);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.cm-admin-edit:hover {
+    color: var(--primary);
+}
+
 /* 768-1023: the Description column goes. */
 @media (max-width: 1023.98px) {
     .cm-admin-col-description {
@@ -1178,7 +1195,9 @@ body {
 
     .cm-admin-row {
         position: relative;
-        display: block;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
         padding: 20px;
         border: 1px solid var(--border);
         border-radius: var(--cm-radius-lg);
@@ -1196,12 +1215,19 @@ body {
     }
 
     .cm-admin-name {
+        grid-column: 1 / -1;
         padding-right: 110px;
         font-size: 1.125rem;
     }
 
     .cm-admin-description {
+        grid-column: 1 / -1;
         margin-top: 8px;
+    }
+
+    /* Price and EDIT share the last line of the card; EDIT sits at the right. */
+    .cm-admin-actions {
+        margin: 4px -12px -12px 0;
     }
 
     .cm-admin-price {

@@ -15,6 +15,8 @@
     const loadFailed = ref(false);
     const formOpen = ref(false);
     const savedName = ref("");
+    // The product being edited; null means the form is in create mode.
+    const editing = ref(null);
 
     // A 403 means this account is not an admin (the server decides): go to the shop.
     async function toShop() {
@@ -43,11 +45,23 @@
 
     function openForm() {
         savedName.value = "";
+        editing.value = null;
         formOpen.value = true;
     }
 
-    async function onSaved(product) {
+    function openEdit(product) {
+        savedName.value = "";
+        editing.value = product;
+        formOpen.value = true;
+    }
+
+    function closeForm() {
         formOpen.value = false;
+        editing.value = null;
+    }
+
+    async function onSaved(product) {
+        closeForm();
         savedName.value = product.name;
         await load(false);
     }
@@ -65,11 +79,12 @@
             </div>
             <SavedBanner v-if="savedName" :name="savedName" />
             <p v-if="error" class="cm-error" role="alert">{{ error }}</p>
-            <ProductTable v-if="!loading && !loadFailed" :products="products" />
+            <ProductTable v-if="!loading && !loadFailed" :products="products" @edit="openEdit" />
         </div>
         <ProductForm
             :open="formOpen"
-            @close="formOpen = false"
+            :product="editing"
+            @close="closeForm"
             @saved="onSaved"
             @forbidden="toShop"
         />

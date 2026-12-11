@@ -3,11 +3,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { api } from "../../api.js";
 import { fakeAdapter } from "../../mocks/http.js";
 import {
+    allProducts,
     createdProduct201,
     descriptionRequired400,
     forbidden403,
     nameRequired400,
+    notFoundError,
     priceInvalid400,
+    updated200,
 } from "../../mocks/products.js";
 import ProductForm from "./components/ProductForm.vue";
 
@@ -200,5 +203,114 @@ describe("ProductForm", () => {
         await flushPromises();
         expect(wrapper.find("#product-name").element.value).toBe("");
         expect(wrapper.find(".cm-field-error").exists()).toBe(false);
+    });
+});
+
+describe("ProductForm in edit mode", () => {
+    const product = allProducts[0];
+    const route = `PATCH /products/${product._id}/update`;
+
+    function serveEdit(response) {
+        const calls = [];
+        const bodies = [];
+        const inner = fakeAdapter({ [route]: response }, calls);
+        api.defaults.adapter = (config) => {
+            bodies.push(JSON.parse(config.data));
+            return inner(config);
+        };
+        return { calls, bodies };
+    }
+
+    it("opens as EDIT PRODUCT with SAVE CHANGES and the product's current values", async () => {
+        await openForm({ product });
+        expect(wrapper.find("#product-form-title").text()).toBe("Edit product");
+        expect(wrapper.find(".cm-modal-actions .btn-primary").text()).toBe("Save changes");
+        expect(wrapper.find("#product-name").element.value).toBe(product.name);
+        expect(wrapper.find("#product-description").element.value).toBe(product.description);
+        expect(wrapper.find("#product-price").element.value).toBe("1800.00");
+        expect(document.activeElement).toBe(wrapper.find("#product-name").element);
+    });
+
+    it.each([
+        ["empty name", ["", "d", "5"], "#product-name"],
+        ["empty description", ["n", " ", "5"], "#product-description"],
+        ["a negative price", ["n", "d", "-1"], "#product-price"],
+        ["a price that is not a number", ["n", "d", "abc"], "#product-price"],
+    ])("%s shows the field error and sends nothing", async (_label, values, selector) => {
+        const { calls } = serveEdit({ status: 200, data: updated200 });
+        await openForm({ product });
+        await fill(...values);
+        await submit();
+        expect(wrapper.find(selector).attributes("aria-invalid")).toBe("true");
+        expect(calls).toHaveLength(0);
+        expect(wrapper.emitted("saved")).toBeUndefined();
+    });
+
+    it("sends one PATCH with trimmed strings and the price as a number, then emits saved", async () => {
+        const { calls, bodies } = serveEdit({ status: 200, data: updated200 });
+        await openForm({ product });
+        await fill("  New name ", " New text. ", "19.5");
+        await submit();
+        expect(calls).toEqual([route]);
+        expect(bodies).toEqual([{ name: "New name", description: "New text.", price: 19.5 }]);
+        expect(typeof bodies[0].price).toBe("number");
+        const [saved] = wrapper.emitted("saved")[0];
+        expect(saved).toEqual({
+            ...product,
+            name: "New name",
+            description: "New text.",
+            price: 19.5,
+        });
+    });
+
+    it("accepts a price of 0", async () => {
+        const { bodies } = serveEdit({ status: 200, data: updated200 });
+        await openForm({ product });
+        await fill(product.name, product.description, "0");
+        await submit();
+        expect(bodies[0].price).toBe(0);
+        expect(wrapper.emitted("saved")).toHaveLength(1);
+    });
+
+    it.each([
+        [400, nameRequired400, "Name must be a non-empty string"],
+        [400, priceInvalid400, "Price must be a non-negative number"],
+        [404, notFoundError, "Product not found"],
+    ])("a %i shows the server text and keeps the typed values", async (status, data, text) => {
+        serveEdit({ status, data });
+        await openForm({ product });
+        await fill("Typed name", "Typed text", "7");
+        await submit();
+        expect(wrapper.find(".cm-banner-error[role=alert]").text()).toBe(text);
+        expect(wrapper.find("#product-name").element.value).toBe("Typed name");
+        expect(wrapper.emitted("saved")).toBeUndefined();
+        expect(wrapper.emitted("close")).toBeUndefined();
+    });
+
+    it("a 403 tells the page", async () => {
+        serveEdit({ status: 403, data: forbidden403 });
+        await openForm({ product });
+        await submit();
+        expect(wrapper.emitted("forbidden")).toHaveLength(1);
+    });
+
+    it("create mode after an edit starts empty with ADD PRODUCT", async () => {
+        await openForm({ product });
+        await wrapper.setProps({ open: false, product: null });
+        await wrapper.setProps({ open: true });
+        await flushPromises();
+        expect(wrapper.find("#product-form-title").text()).toBe("Add product");
+        expect(wrapper.find(".cm-modal-actions .btn-primary").text()).toBe("Add product");
+        expect(wrapper.find("#product-name").element.value).toBe("");
+        expect(wrapper.find("#product-price").element.value).toBe("");
+    });
+
+    it("reopening for another product shows that product's values", async () => {
+        await openForm({ product });
+        await wrapper.setProps({ open: false });
+        await wrapper.setProps({ product: allProducts[2], open: true });
+        await flushPromises();
+        expect(wrapper.find("#product-name").element.value).toBe(allProducts[2].name);
+        expect(wrapper.find("#product-price").element.value).toBe("900.00");
     });
 });
