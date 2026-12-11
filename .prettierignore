@@ -7,3 +7,5 @@ public
 .verify
 .env*
 !.env.example
+CHANGELOG.md
+.release-please-manifest.json

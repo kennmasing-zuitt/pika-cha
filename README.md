@@ -40,6 +40,48 @@ The workflow copies `index.html` to `404.html` for direct Vue route visits. Thos
 visits render the app but retain GitHub Pages' HTTP 404 status. Builds are fresh
 from source; the currently committed `dist/` is not used or updated by the workflow.
 
+## Container migration (prepared, not cut over)
+
+The client will move to the existing droplet at `pikacha.masings.com`; Pages stays
+active until that separate cutover. Do not change the Pages `VITE_API_URL` variable
+to `/api`: Pages cannot proxy it. No DNS, infrastructure or backend change is made
+by this packaging.
+
+```sh
+docker build --build-arg VITE_API_URL=/api -t pika-cha:local .
+python3 scripts/container-smoke.py pika-cha:local
+docker run --rm -p 8080:8080 pika-cha:local
+```
+
+The image builds fresh with Node 22 and serves the SPA as non-root nginx on 8080.
+`VITE_API_URL=/api` is baked in at build time (not a runtime env setting). The
+container deliberately returns 404 for `/api`; the droplet edge proxy must route
+`/api/` to the server **stripping `/api/`**, e.g. `/api/users/login` → `/users/login`,
+and route everything else to this client on 8080. Preserve SPA deep links; missing
+hashed assets must remain 404.
+
+Release Please opens a semver release PR from conventional commits on `main`,
+starting at **1.0.0** (`feat` minor, `fix` patch, breaking changes major). Squash
+with a conventional title. Enable Actions' “Allow GitHub Actions to create and
+approve pull requests” setting. Review/merge the release PR separately: its merge
+creates `vX.Y.Z` and a GitHub release, then the **same workflow** publishes only
+`ghcr.io/kennmasing-zuitt/pika-cha:X.Y.Z` (linux/amd64). Ordinary main pushes and
+PRs never publish images. Token-created release PRs may need a user-originated
+update or an approved App/PAT setup if required checks do not start automatically.
+
+Manual Release Please dispatch accepts `X.Y.Z` only for an existing non-draft,
+non-prerelease GitHub release and builds its tag, not current main. It recovers a
+missing image; an existing image tag is never overwritten. Registry-check failures
+other than explicit absence abort publishing. PR Container CI builds and smokes
+the actual image without registry credentials.
+
+Before cutover: publish and verify the client `:1.0.0` and server
+`ghcr.io/kennmasing-zuitt/pika-cha-server:1.0.0`; pin both in the separately reviewed
+infra change. Verify HTTPS, `/api` routing, auth/catalog and deep links against the
+droplet before changing DNS. Keep Pages available for rollback. Only after the
+new origin is verified, remove the Pages custom domain and disable its workflow
+in GitHub; do not disable it as part of this packaging change.
+
 ## Tests and verify
 
 - `npm test` runs the Vitest suite once (fixtures in `src/mocks/`).
