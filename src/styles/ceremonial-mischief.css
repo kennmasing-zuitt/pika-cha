@@ -1174,6 +1174,73 @@ body {
     color: var(--primary);
 }
 
+.cm-admin-actions {
+    white-space: nowrap;
+}
+
+.cm-admin-edit,
+.cm-switch {
+    vertical-align: middle;
+}
+
+/* Activate / deactivate switch: 48x28 track inside a 48x44 hit area. On = Primary, off = Border. */
+.cm-switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--cm-radius-full);
+    background: transparent;
+}
+
+.cm-switch:focus-visible {
+    border-radius: var(--cm-radius-full);
+}
+
+.cm-switch[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: progress;
+}
+
+.cm-switch-track {
+    position: relative;
+    display: block;
+    width: 48px;
+    height: 28px;
+    border-radius: var(--cm-radius-full);
+    background: var(--border);
+    transition: background-color 0.15s ease;
+}
+
+.cm-switch-on .cm-switch-track {
+    background: var(--primary);
+}
+
+.cm-switch-knob {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--cm-radius-full);
+    background: var(--surface);
+    transition: transform 0.15s ease;
+}
+
+.cm-switch-on .cm-switch-knob {
+    transform: translateX(20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cm-switch-track,
+    .cm-switch-knob {
+        transition: none;
+    }
+}
+
 /* 768-1023: the Description column goes. */
 @media (max-width: 1023.98px) {
     .cm-admin-col-description {
@@ -1232,9 +1299,11 @@ body {
         margin-top: 8px;
     }
 
-    /* Price and EDIT share the last line of the card; EDIT sits at the right. */
+    /* Price, EDIT and the switch share the last line of the card, at the right. */
     .cm-admin-actions {
-        margin: 4px -12px -12px 0;
+        display: flex;
+        align-items: center;
+        margin: 4px -4px -12px 0;
     }
 
     .cm-admin-price {
