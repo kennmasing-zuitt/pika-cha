@@ -338,6 +338,241 @@ const flows = {
             return { width, ok: checks.every((c) => c.ok), checks, screenshot: file };
         },
     },
+    theme: {
+        about: "Theme switch: toggle on / and /nope (far right, 44x44, labelled), click flips and survives reload, device default both ways, no wrong theme while loading, dark colour values.",
+        async run(page, { width, shot }) {
+            const checks = [];
+            const check = (name, ok, detail) => checks.push({ check: name, ok, detail });
+            const at = (path) => new URL(path, BASE).href;
+            const theme = () => page.run(`document.documentElement.getAttribute("data-theme")`);
+            const saved = () => page.run(`localStorage.getItem("theme")`);
+            const label = () =>
+                page.run(`document.querySelector(".cm-theme-toggle")?.getAttribute("aria-label")`);
+            const css = (selector, prop) =>
+                page.run(
+                    `getComputedStyle(document.querySelector(${JSON.stringify(selector)})).${prop}`,
+                );
+            const open = async (path) => {
+                await page.navigate(at(path));
+                await page.waitFor(".cm-theme-toggle", 15000);
+                await settle(page);
+            };
+            const device = (value) =>
+                page.send("Emulation.setEmulatedMedia", {
+                    features: value ? [{ name: "prefers-color-scheme", value }] : [],
+                });
+            const rgb = (hex) =>
+                `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+
+            try {
+                // Light device, nothing saved: the starting point.
+                await device("light");
+                await page.navigate(BASE);
+                await page.run(`localStorage.clear()`);
+
+                // Toggle placement, size and label on two routes (AC1, AC2).
+                for (const path of ["/", "/nope"]) {
+                    await open(path);
+                    const box = await page.run(`(() => {
+                        const t = document.querySelector(".cm-theme-toggle").getBoundingClientRect();
+                        const others = [...document.querySelectorAll(".cm-nav a, .cm-nav button")]
+                            .filter((el) => !el.classList.contains("cm-theme-toggle"))
+                            .map((el) => el.getBoundingClientRect())
+                            .filter((r) => r.width > 0 && r.height > 0);
+                        return {
+                            count: document.querySelectorAll(".cm-theme-toggle").length,
+                            width: t.width,
+                            height: t.height,
+                            right: Math.round(t.right),
+                            otherRight: Math.round(Math.max(0, ...others.map((r) => r.right))),
+                            viewport: document.documentElement.clientWidth,
+                        };
+                    })()`);
+                    check(`${path}: one toggle`, box.count === 1, `${box.count}`);
+                    check(
+                        `${path}: toggle is the rightmost nav item`,
+                        box.right >= box.otherRight,
+                        `toggle right ${box.right}, others ${box.otherRight}, viewport ${box.viewport}`,
+                    );
+                    check(
+                        `${path}: hit area is at least 44x44`,
+                        box.width >= 44 && box.height >= 44,
+                        `${box.width}x${box.height}`,
+                    );
+                    check(
+                        `${path}: aria-label names the action`,
+                        (await label()) === "Switch to dark theme",
+                        await label(),
+                    );
+                }
+
+                // Click flips, saves, and survives a reload (AC3).
+                await open("/");
+                check("light: data-theme is light", (await theme()) === "light", await theme());
+                check("light: nothing saved before a click", (await saved()) === null);
+                const lightShot = await shot(`theme-light-${width}`);
+                await page.run(`document.querySelector(".cm-theme-toggle").click()`);
+                check("click: data-theme is dark", (await theme()) === "dark", await theme());
+                check(
+                    "click: localStorage.theme is dark",
+                    (await saved()) === "dark",
+                    await saved(),
+                );
+                check(
+                    "click: label offers the light theme",
+                    (await label()) === "Switch to light theme",
+                    await label(),
+                );
+                check(
+                    "click: icon is the sun",
+                    await page.run(`!!document.querySelector(".cm-theme-toggle .bi-sun")`),
+                );
+                await open("/nope");
+                check("reload on /nope keeps dark", (await theme()) === "dark", await theme());
+                await open("/");
+                check("reload on / keeps dark", (await theme()) === "dark", await theme());
+
+                // Dark colours (AC7).
+                const dark = {
+                    body: await css("body", "backgroundColor"),
+                    nav: await css("nav.cm-nav", "backgroundColor"),
+                    hero: await css(".hero-band", "backgroundColor"),
+                    heroText: await css(".hero-band h1", "color"),
+                    footer: await css("footer.cm-footer", "backgroundColor"),
+                };
+                check("dark: body is #255b35", dark.body === rgb("#255b35"), dark.body);
+                check("dark: nav is #255b35", dark.nav === rgb("#255b35"), dark.nav);
+                check("dark: hero panel is #e289b3", dark.hero === rgb("#e289b3"), dark.hero);
+                check(
+                    "dark: hero text is #1e3522",
+                    dark.heroText === rgb("#1e3522"),
+                    dark.heroText,
+                );
+                check("dark: footer is #1c472a", dark.footer === rgb("#1c472a"), dark.footer);
+                const toggleColor = await css(".cm-theme-toggle", "color");
+                const navLinkColor = await css(".cm-nav .nav-link", "color");
+                check(
+                    "dark: toggle colour is #f3efe4 and equals the nav link colour",
+                    toggleColor === rgb("#f3efe4") && toggleColor === navLinkColor,
+                    `${toggleColor} vs ${navLinkColor}`,
+                );
+                const darkShot = await shot(`theme-dark-${width}`);
+
+                await page.run(`document.querySelector(".cm-theme-toggle").click()`);
+                check(
+                    "click back: light and saved",
+                    (await theme()) === "light" && (await saved()) === "light",
+                );
+                await open("/");
+                check(
+                    "reload after click back is light",
+                    (await theme()) === "light",
+                    await theme(),
+                );
+                const light = await css("body", "backgroundColor");
+                check("light: body is #f3efe4", light === rgb("#f3efe4"), light);
+
+                // No saved choice: the device decides (AC4).
+                for (const mode of ["dark", "light"]) {
+                    await page.run(`localStorage.clear()`);
+                    await device(mode);
+                    await open("/");
+                    check(
+                        `no saved choice, ${mode} device: data-theme is ${mode}`,
+                        (await theme()) === mode,
+                        await theme(),
+                    );
+                    const body = await css("body", "backgroundColor");
+                    const want = mode === "dark" ? "#255b35" : "#f3efe4";
+                    check(
+                        `no saved choice, ${mode} device: body is ${want}`,
+                        body === rgb(want),
+                        body,
+                    );
+                }
+
+                // No wrong theme while loading (AC5): record every data-theme value and the value at
+                // first paint from the first moment of a new document.
+                const probe = `(() => {
+                    const seen = [];
+                    const p = (window.__themeProbe = { seen, paint: [] });
+                    new MutationObserver((records) => {
+                        for (const r of records) {
+                            seen.push({
+                                from: r.oldValue,
+                                to: r.target.getAttribute("data-theme"),
+                                bodyParsed: !!document.body,
+                            });
+                        }
+                    }).observe(document, {
+                        attributes: true,
+                        attributeFilter: ["data-theme"],
+                        attributeOldValue: true,
+                        subtree: true,
+                    });
+                    new PerformanceObserver((list) => {
+                        for (const e of list.getEntries()) {
+                            p.paint.push({
+                                name: e.name,
+                                theme: document.documentElement.getAttribute("data-theme"),
+                            });
+                        }
+                    }).observe({ type: "paint", buffered: true });
+                })()`;
+                const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", {
+                    source: probe,
+                });
+                try {
+                    for (const [savedValue, deviceValue] of [
+                        ["dark", "light"],
+                        ["light", "dark"],
+                    ]) {
+                        await device(deviceValue);
+                        await page.run(
+                            `localStorage.setItem("theme", ${JSON.stringify(savedValue)})`,
+                        );
+                        await open("/");
+                        await sleep(300);
+                        const seen = await page.run(`window.__themeProbe`);
+                        const values = seen.seen.map(
+                            (s) => `${s.from}->${s.to}${s.bodyParsed ? " (body parsed)" : ""}`,
+                        );
+                        check(
+                            `loading, saved ${savedValue} on a ${deviceValue} device: data-theme is set while <head> is still parsing (no <body> yet) and only ever holds the saved value`,
+                            seen.seen.length > 0 &&
+                                seen.seen[0].from === null &&
+                                seen.seen[0].bodyParsed === false &&
+                                seen.seen.every((s) => s.to === savedValue),
+                            values.join(", ") || "never set",
+                        );
+                        check(
+                            `loading, saved ${savedValue} on a ${deviceValue} device: right theme at first paint`,
+                            seen.paint.length > 0 &&
+                                seen.paint.every((e) => e.theme === savedValue),
+                            JSON.stringify(seen.paint),
+                        );
+                    }
+                } finally {
+                    await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+                }
+
+                check(
+                    "no console errors",
+                    page.consoleErrors.length === 0,
+                    page.consoleErrors.slice(0, 3).join(" | ") || "none",
+                );
+                return {
+                    width,
+                    ok: checks.every((c) => c.ok),
+                    checks,
+                    screenshots: [lightShot, darkShot],
+                };
+            } finally {
+                await page.run(`localStorage.clear()`).catch(() => {});
+                await device(null).catch(() => {});
+            }
+        },
+    },
 };
 
 async function runFlow(args, { withPage, rel }) {
@@ -364,7 +599,9 @@ async function runFlow(args, { withPage, rel }) {
     });
 }
 
-// Wide screens: every .container-max is at most 1920px, centred, and the page does not scroll sideways.
+// Wide screens: nav, main and footer each hold their content in a .container-max of exactly
+// min(viewport, 1920)px, centred; nav and footer backgrounds span the viewport; main content stays
+// inside its container; the page does not scroll sideways.
 async function fit(args, { withPage }) {
     if (args._[0] !== "wide") throw new VerifyError("Usage: fit wide [--width 1920,2560].");
     return withPage(async (page) => {
@@ -374,19 +611,50 @@ async function fit(args, { withPage }) {
         for (const width of widths(args.width, "1920,2560")) {
             await page.setWidth(width, 1000);
             const m = await page.run(`(() => {
-                const boxes = [...document.querySelectorAll(".container-max")].map((el) => {
+                const view = document.documentElement.clientWidth;
+                const rect = (el) => {
                     const r = el.getBoundingClientRect();
-                    return { width: Math.round(r.width), left: Math.round(r.left), right: Math.round(innerWidth - r.right) };
-                });
-                return { boxes, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+                    return { left: Math.round(r.left), right: Math.round(view - r.right), width: Math.round(r.width) };
+                };
+                const pick = (selector) => {
+                    const el = document.querySelector(selector);
+                    return el ? rect(el) : null;
+                };
+                const main = document.querySelector("main");
+                const mainBox = main.closest(".container-max").getBoundingClientRect();
+                const mainRect = main.getBoundingClientRect();
+                return {
+                    view,
+                    boxes: [...document.querySelectorAll(".container-max")].map(rect),
+                    nav: pick("nav.cm-nav"),
+                    footer: pick("footer.cm-footer"),
+                    main: pick("main"),
+                    mainInside: mainRect.left >= mainBox.left - 1 && mainRect.right <= mainBox.right + 1,
+                    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                };
             })()`);
+            const want = Math.min(width, 1920);
+            const side = (width - want) / 2;
             const containerOk =
-                m.boxes.length >= 3 &&
-                m.boxes.every((b) => b.width <= 1920 && Math.abs(b.left - b.right) <= 1);
+                m.boxes.length === 3 &&
+                m.boxes.every(
+                    (b) =>
+                        Math.abs(b.width - want) <= 1 &&
+                        Math.abs(b.left - side) <= 1 &&
+                        Math.abs(b.right - side) <= 1,
+                );
+            const backgroundsOk = [m.nav, m.footer].every(
+                (b) => b && b.left === 0 && b.right === 0 && b.width === m.view,
+            );
             results.push({
                 width,
-                ok: containerOk && m.overflow <= 0,
+                ok: containerOk && backgroundsOk && m.mainInside && m.overflow <= 0,
+                expected: { containerWidth: want, side },
                 containers: m.boxes,
+                navBackground: m.nav,
+                footerBackground: m.footer,
+                main: m.main,
+                mainInsideContainer: m.mainInside,
                 overflow: m.overflow,
             });
         }
@@ -618,7 +886,7 @@ export default {
     help: [
         "api <METHOD> <path> [json] [--as admin|shopper] [--expect N]   call the local server (tokens and hashes are redacted)",
         "flow --list | flow <name> [--width 390,1440]                   drive the app against the local server, with screenshots",
-        "fit wide [--width 1920,2560]                                   containers stay within 1920px, centred, no sideways scroll",
+        "fit wide [--width 1920,2560]                                   nav, main, footer in 1920px centred containers, backgrounds full width, no sideways scroll",
     ],
 
     commands: { api: apiCall, flow: runFlow, fit },
