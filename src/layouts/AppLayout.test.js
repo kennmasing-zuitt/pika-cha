@@ -3,12 +3,13 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it } from "vitest";
 import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../api.js";
-import { cartNotFound404, cartWithItems200 } from "../mocks/cart.js";
+import { cartNotFound404, cartWithItems200, cleared200 } from "../mocks/cart.js";
 import { fakeAdapter } from "../mocks/http.js";
 import { mockDevice } from "../mocks/matchMedia.js";
 import { activeProducts } from "../mocks/products.js";
 import { adminDetails, badToken403, shopperDetails } from "../mocks/users.js";
 import { initTheme } from "../lib/theme.js";
+import { useCartStore } from "../mods/cart/cart.store.js";
 import { installGuards, routes } from "../router/index.js";
 import AppLayout from "./AppLayout.vue";
 
@@ -91,6 +92,22 @@ describe("AppLayout", () => {
             .findAll(".cm-nav .nav-link")
             .find((a) => a.attributes("href") === "/cart");
         expect(cart.find(".cm-cart-count").text()).toBe("3");
+    });
+
+    it("hides the count badge after the cart is cleared", async () => {
+        const { wrapper } = await open("/", {
+            token: "T",
+            details: shopperDetails,
+            cart: { status: 200, data: cartWithItems200 },
+        });
+        expect(wrapper.find(".cm-cart-count").text()).toBe("3");
+        api.defaults.adapter = fakeAdapter({
+            "PUT /cart/clear-cart": { status: 200, data: cleared200 },
+            "GET /cart/get-cart": { status: 200, data: { cart: cleared200.cart } },
+        });
+        await useCartStore().emptyCart();
+        await flushPromises();
+        expect(wrapper.find(".cm-cart-count").exists()).toBe(false);
     });
 
     it.each([

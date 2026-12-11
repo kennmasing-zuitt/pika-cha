@@ -4,9 +4,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api } from "../../api.js";
 import {
     cartNotFound404,
+    cartNotFoundOnClear404,
     cartWithItems200,
+    cleared200,
     invalidProductId400,
     itemNotFound404,
+    noItemsInCart404,
     quantityInvalid400,
     quantityUpdatedUp200,
     removedFirst200,
@@ -421,6 +424,106 @@ describe("cart store", () => {
             expect(cart.cart.cartItems).toEqual([]);
             expect(cart.count).toBe(0);
             expect(cart.cart.totalPrice).toBe(0);
+        });
+    });
+
+    describe("emptyCart", () => {
+        const clearUrl = "PUT /cart/clear-cart";
+        const clears = () => calls.filter((c) => c === clearUrl);
+        const afterClear = {
+            "GET /cart/get-cart": { status: 200, data: { cart: cleared200.cart } },
+        };
+
+        it("200: empties the cart, count 0, one PUT then one GET", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            expect(cart.count).toBe(3);
+            calls.length = 0;
+            serve({ ...afterClear, [clearUrl]: { status: 200, data: cleared200 } });
+            expect(await cart.emptyCart()).toBe(true);
+            expect(cart.cart.cartItems).toEqual([]);
+            expect(cart.cart.totalPrice).toBe(0);
+            expect(cart.count).toBe(0);
+            expect(cart.clearError).toBe("");
+            expect(cart.clearing).toBe(false);
+            expect(cartCalls()).toEqual([clearUrl, "GET /cart/get-cart"]);
+        });
+
+        it.each([
+            ["No items in cart.", noItemsInCart404],
+            ["Cart not found.", cartNotFoundOnClear404],
+        ])("404 %s: empty cart, no error, returns true", async (_text, body) => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            serve({
+                "GET /cart/get-cart": { status: 404, data: cartNotFound404 },
+                [clearUrl]: { status: 404, data: body },
+            });
+            expect(await cart.emptyCart()).toBe(true);
+            expect(cart.count).toBe(0);
+            expect(cart.clearError).toBe("");
+            expect(cart.error).toBe("");
+            expect(clears()).toHaveLength(1);
+        });
+
+        it("500: keeps the old cart, sets clearError, returns false", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            serve({ ...getOk, [clearUrl]: { status: 500, data: serverError } });
+            expect(await cart.emptyCart()).toBe(false);
+            expect(cart.count).toBe(3);
+            expect(cart.clearError).toBe("Internal Server Error");
+            expect(cart.clearing).toBe(false);
+        });
+
+        it("a second call while one is running sends no second PUT", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            calls.length = 0;
+            let release;
+            let sent = 0;
+            const inner = fakeAdapter(
+                { ...afterClear, [clearUrl]: { status: 200, data: cleared200 } },
+                calls,
+            );
+            api.defaults.adapter = async (config) => {
+                if (config.method === "put") {
+                    sent += 1;
+                    await new Promise((r) => (release = r));
+                }
+                return inner(config);
+            };
+            const first = cart.emptyCart();
+            expect(cart.clearing).toBe(true);
+            expect(await cart.emptyCart()).toBe(false);
+            await flushPromises();
+            expect(sent).toBe(1);
+            release();
+            expect(await first).toBe(true);
+            expect(cart.clearing).toBe(false);
+        });
+
+        it("does nothing while a line is changing", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            calls.length = 0;
+            cart.updating = product._id;
+            expect(await cart.emptyCart()).toBe(false);
+            expect(clears()).toHaveLength(0);
+        });
+
+        it("logout resets clearing and clearError", async () => {
+            serve(getOk);
+            const { auth, cart } = await signIn(shopperDetails);
+            serve({ ...getOk, [clearUrl]: { status: 500, data: serverError } });
+            await cart.emptyCart();
+            expect(cart.clearError).not.toBe("");
+            cart.clearing = true;
+            auth.logout();
+            await flushPromises();
+            expect(cart.clearError).toBe("");
+            expect(cart.clearing).toBe(false);
+            expect(cart.cart).toBeNull();
         });
     });
 });

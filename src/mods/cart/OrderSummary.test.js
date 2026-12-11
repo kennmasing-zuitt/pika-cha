@@ -29,6 +29,30 @@ describe("OrderSummary", () => {
         expect(w.find(".cm-cart-summary-total-value").text()).toBe("$44.49");
     });
 
+    describe("clear cart", () => {
+        it("shows a CLEAR CART button that emits clear", async () => {
+            const w = show({ count: 3, total: 10 });
+            const button = w.find("button.cm-cart-clear");
+            expect(button.text()).toBe("Clear cart");
+            expect(button.attributes("type")).toBe("button");
+            await button.trigger("click");
+            expect(w.emitted("clear")).toHaveLength(1);
+        });
+
+        it("is disabled while busy and emits nothing", async () => {
+            const w = show({ count: 3, total: 10, busy: true });
+            const button = w.find("button.cm-cart-clear");
+            expect(button.attributes("disabled")).toBeDefined();
+            await button.trigger("click");
+            expect(w.emitted("clear")).toBeUndefined();
+        });
+
+        it("is not rendered at count 0", () => {
+            const w = show({ count: 0, total: 0 });
+            expect(w.find(".cm-cart-clear").exists()).toBe(false);
+        });
+    });
+
     describe("stylesheet", () => {
         // jsdom does not load the stylesheet; the computed style is checked in the verify flow.
         const css = readFileSync(
@@ -42,6 +66,16 @@ describe("OrderSummary", () => {
             expect(block(".cm-cart-summary-total-value")).toContain(
                 "font-variant-numeric: tabular-nums",
             );
+        });
+
+        it("styles .cm-cart-clear and .cm-confirm with tokens only, 44px hit area", () => {
+            const clearRule = block(".cm-cart-clear");
+            expect(clearRule).toContain("min-height: 44px");
+            expect(clearRule).toContain("var(--text-muted)");
+            const rules = css.match(/\.cm-(?:cart-clear|confirm)[^{]*\{[^}]*\}/g) ?? [];
+            expect(rules.length).toBeGreaterThan(3);
+            for (const rule of rules) expect(rule).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+            expect(block(".cm-confirm")).toContain("max-width: 480px");
         });
 
         it("uses tokens, no hex colours, in the .cm-cart-summary rules", () => {
