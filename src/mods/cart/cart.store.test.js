@@ -69,6 +69,39 @@ describe("cart store", () => {
         expect(cart.count).toBe(3);
     });
 
+    it("loaded flips after a 404 and after a 200", async () => {
+        serve({ "GET /cart/get-cart": { status: 404, data: cartNotFound404 } });
+        const { cart } = await signIn(shopperDetails);
+        expect(cart.loaded).toBe(true);
+        expect(cart.error).toBe("");
+        setActivePinia(createPinia());
+        serve(getOk);
+        const second = await signIn(shopperDetails);
+        expect(second.cart.loaded).toBe(true);
+        expect(second.cart.loading).toBe(false);
+    });
+
+    it("sets error on a 500 and keeps the old cart", async () => {
+        serve(getOk);
+        const { cart } = await signIn(shopperDetails);
+        serve({ "GET /cart/get-cart": { status: 500, data: serverError } });
+        await cart.load();
+        expect(cart.error).toBe("Internal Server Error");
+        expect(cart.count).toBe(3);
+        serve(getOk);
+        await cart.load();
+        expect(cart.error).toBe("");
+    });
+
+    it("clear() resets cart, loaded, loading and error", async () => {
+        serve({ "GET /cart/get-cart": { status: 500, data: serverError } });
+        const { cart } = await signIn(shopperDetails);
+        expect(cart.error).not.toBe("");
+        cart.clear();
+        expect(cart.cart).toBeNull();
+        expect([cart.loaded, cart.loading, cart.error]).toEqual([false, false, ""]);
+    });
+
     it("makes no cart call for an admin or a guest", async () => {
         serve(getOk);
         await signIn(adminDetails);

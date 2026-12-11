@@ -11,7 +11,6 @@
     const cart = useCartStore();
 
     // Links per role. Shop is the catalog (Home for now). Log out is a button, rendered after these.
-    // /cart lands on the 404 page until ECA-19 adds the page.
     const links = computed(() => {
         const shop = { text: "Shop", to: "/" };
         if (auth.role === "admin") return [shop, { text: "Dashboard", to: "/admin" }];

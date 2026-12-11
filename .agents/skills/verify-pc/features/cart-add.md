@@ -23,6 +23,6 @@ Sign in as a shopper (not the admin), open a product from the shop, pick a quant
 
 ## Gotchas
 
-- `/cart` has no page until ECA-19: VIEW CART lands on the 404 page. The flow checks the href only.
+- VIEW CART opens the cart page, see [cart-view.md](cart-view.md). This flow checks the href; `flow cart` also drives the page.
 - Below 768px the nav is collapsed behind the menu button: the badge is in the DOM but hidden until the menu opens.
 - The flow's shoppers and carts stay in the private DB (the product is archived).

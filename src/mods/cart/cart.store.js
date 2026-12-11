@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
+import { messageOf } from "../../lib/apiError.js";
 import { lineSubtotal } from "../../lib/money.js";
 import { useAuthStore } from "../auth/auth.store.js";
 import { addToCart, getCart } from "./cart.api.js";
@@ -7,6 +8,10 @@ import { addToCart, getCart } from "./cart.api.js";
 export const useCartStore = defineStore("cart", () => {
     const auth = useAuthStore();
     const cart = ref(null);
+    // loaded: the first load finished (200 or 404). error: message of a failed load; the old cart stays.
+    const loaded = ref(false);
+    const loading = ref(false);
+    const error = ref("");
 
     // Total quantity over all lines. No cart (404) counts 0.
     const count = computed(() =>
@@ -15,14 +20,22 @@ export const useCartStore = defineStore("cart", () => {
 
     function clear() {
         cart.value = null;
+        loaded.value = false;
+        loading.value = false;
+        error.value = "";
     }
 
     // 404 = empty cart. Any other error keeps the cart we already have.
     async function load() {
+        loading.value = true;
         try {
             cart.value = await getCart();
-        } catch {
-            // keep the old cart
+            error.value = "";
+        } catch (err) {
+            error.value = messageOf(err);
+        } finally {
+            loaded.value = true;
+            loading.value = false;
         }
     }
 
@@ -50,5 +63,5 @@ export const useCartStore = defineStore("cart", () => {
         { immediate: true },
     );
 
-    return { cart, count, load, add, clear };
+    return { cart, count, loaded, loading, error, load, add, clear };
 });

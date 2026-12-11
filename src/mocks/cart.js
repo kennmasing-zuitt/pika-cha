@@ -41,3 +41,22 @@ export const quantityInvalid400 = { error: "Quantity must be a positive integer"
 
 // verifyNonAdmin (auth.js): an admin on any /cart route gets 403.
 export const forbiddenAdmin403 = { auth: "Failed", message: "Action Forbidden" };
+
+// GET /cart/get-cart -> 200 with no lines (a cart that was emptied).
+export const cartEmptyList200 = { cart: { cartItems: [], totalPrice: 0 } };
+
+// GET /cart/get-cart -> 200: the two lines plus one whose product no longer exists.
+export const cartWithMissingProduct200 = {
+    cart: {
+        ...cartWithItems200.cart,
+        cartItems: [
+            ...cartWithItems200.cart.cartItems,
+            {
+                productId: "6650a1b2c3d4e5f6071829ff",
+                quantity: 4,
+                subtotal: 400,
+                _id: "6650a1b2c3d4e5f607182964",
+            },
+        ],
+    },
+};
