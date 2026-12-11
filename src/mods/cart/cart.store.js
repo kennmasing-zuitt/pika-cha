@@ -3,7 +3,13 @@ import { computed, ref, watch } from "vue";
 import { messageOf } from "../../lib/apiError.js";
 import { lineSubtotal } from "../../lib/money.js";
 import { useAuthStore } from "../auth/auth.store.js";
-import { addToCart, getCart, removeFromCart, updateCartQuantity } from "./cart.api.js";
+import {
+    addToCart,
+    clearCartRequest,
+    getCart,
+    removeFromCart,
+    updateCartQuantity,
+} from "./cart.api.js";
 
 export const useCartStore = defineStore("cart", () => {
     const auth = useAuthStore();
@@ -16,6 +22,9 @@ export const useCartStore = defineStore("cart", () => {
     // server message of that line's last failed change.
     const updating = ref("");
     const rowErrors = ref({});
+    // clearing: the clear-cart request is running. clearError: server message of its last failure.
+    const clearing = ref(false);
+    const clearError = ref("");
 
     // Total quantity over all lines. No cart (404) counts 0.
     const count = computed(() =>
@@ -29,6 +38,8 @@ export const useCartStore = defineStore("cart", () => {
         error.value = "";
         updating.value = "";
         rowErrors.value = {};
+        clearing.value = false;
+        clearError.value = "";
     }
 
     // 404 = empty cart. Any other error keeps the cart we already have.
@@ -104,6 +115,32 @@ export const useCartStore = defineStore("cart", () => {
         }
     }
 
+    // Empties the cart: one PUT, never repeated while it runs or while a line is changing. 200 gives the
+    // emptied cart; 404 ("No items in cart." / "Cart not found.") means it was empty already, not an
+    // error. load() runs inside the same busy window so the count follows the server. On any other
+    // error the old cart stays and the message goes to clearError.
+    async function emptyCart() {
+        if (clearing.value || updating.value) return false;
+        clearing.value = true;
+        clearError.value = "";
+        try {
+            try {
+                const body = await clearCartRequest();
+                cart.value = body?.cart ?? null;
+            } catch (err) {
+                if (err?.response?.status !== 404) throw err;
+                cart.value = null;
+            }
+            await load();
+            return true;
+        } catch (err) {
+            clearError.value = messageOf(err);
+            return false;
+        } finally {
+            clearing.value = false;
+        }
+    }
+
     // Shoppers have a cart. Admins and guests never call cart routes (the server answers 403).
     // This covers login, restore on page load and logout.
     watch(
@@ -123,10 +160,13 @@ export const useCartStore = defineStore("cart", () => {
         error,
         updating,
         rowErrors,
+        clearing,
+        clearError,
         load,
         add,
         setQuantity,
         remove,
+        emptyCart,
         clear,
     };
 });

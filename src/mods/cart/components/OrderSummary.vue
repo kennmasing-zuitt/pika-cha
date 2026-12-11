@@ -1,11 +1,13 @@
 <script setup>
     import { formatPrice } from "../../../lib/money.js";
 
-    // count: total quantity. total: the server's totalPrice.
+    // count: total quantity. total: the server's totalPrice. busy: a cart request is running.
     defineProps({
         count: { type: Number, required: true },
         total: { type: Number, default: 0 },
+        busy: { type: Boolean, default: false },
     });
+    defineEmits(["clear"]);
 </script>
 
 <template>
@@ -19,5 +21,14 @@
             <span class="h-anton cm-cart-summary-total-label">Total</span>
             <span class="cm-cart-summary-total-value">{{ formatPrice(total) }}</span>
         </p>
+        <button
+            v-if="count > 0"
+            class="label cm-cart-clear"
+            type="button"
+            :disabled="busy"
+            @click="$emit('clear')"
+        >
+            Clear cart
+        </button>
     </aside>
 </template>

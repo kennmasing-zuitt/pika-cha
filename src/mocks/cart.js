@@ -189,3 +189,14 @@ export const removedLast200 = {
 
 // PATCH /cart/:productId/remove-from-cart -> 400 (not an ObjectId).
 export const invalidProductId400 = { error: "Invalid product ID" };
+
+// ECA-24: PUT /cart/clear-cart -> 200 { message, cart } (controllers/cart.js clearCart): the cart document
+// stays with no lines and totalPrice 0.
+export const cleared200 = {
+    message: "Cart cleared successfully",
+    cart: { ...cartWithItems200.cart, cartItems: [], totalPrice: 0 },
+};
+
+// PUT /cart/clear-cart -> 404 when the cart has no lines, or when the user has no cart at all.
+export const noItemsInCart404 = { message: "No items in cart." };
+export const cartNotFoundOnClear404 = { message: "Cart not found." };

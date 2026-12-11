@@ -269,8 +269,9 @@ async function watchNetwork(state) {
 
 // A second DevTools connection that can PAUSE the page's PATCH requests (CDP Fetch.enable), so a
 // flow can look at the screen while a request is truly in flight. Preflights and everything else
-// that matches the pattern are continued at once; only a PATCH is held while hold() is on.
-async function pausePatches(state, urlPattern) {
+// that matches the pattern are continued at once; only a request with `method` (PATCH, or PUT for
+// clear-cart) is held while hold() is on.
+async function pausePatches(state, urlPattern, method = "PATCH") {
     const list = await (await fetch(`http://127.0.0.1:${state.chrome.port}/json/list`)).json();
     const target = list.find((t) => t.type === "page");
     const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -288,7 +289,7 @@ async function pausePatches(state, urlPattern) {
         const msg = JSON.parse(event.data);
         if (msg.method !== "Fetch.requestPaused") return;
         const { requestId, request } = msg.params;
-        if (holding && request.method === "PATCH") held.push(requestId);
+        if (holding && request.method === method) held.push(requestId);
         else send("Fetch.continueRequest", { requestId });
     };
     send("Fetch.enable", { patterns: [{ urlPattern, requestStage: "Request" }] });
@@ -296,14 +297,14 @@ async function pausePatches(state, urlPattern) {
         hold() {
             holding = true;
         },
-        // Resolves once a PATCH is paused (not just sent): that is the "request is running" state.
+        // Resolves once a request is paused (not just sent): that is the "request is running" state.
         async paused(ms = 10000) {
             const until = Date.now() + ms;
             while (Date.now() < until) {
                 if (held.length) return held.length;
                 await sleep(50);
             }
-            throw new VerifyError("No PATCH was paused.");
+            throw new VerifyError(`No ${method} was paused.`);
         },
         release() {
             holding = false;
@@ -3684,7 +3685,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Unavailable` for the unknown line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; the unknown line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Unavailable` for the unknown line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; the unknown line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -5471,6 +5472,396 @@ const flows = {
                             reloaded.badge === null,
                         JSON.stringify({ empty: reloaded.empty }),
                     );
+
+                    {
+                        // ---- ECA-24: CLEAR CART asks first, then empties the cart ----
+                        // The ECA-23 steps left the cart empty (200, cartItems []): the server answers 404
+                        // `No items in cart.` to a clear, and the admin is refused.
+                        const putsSince = (from) =>
+                            net.requests
+                                .slice(from)
+                                .filter(
+                                    (r) =>
+                                        r.method === "PUT" &&
+                                        r.url === `${base}/cart/clear-cart` &&
+                                        r.type !== "Preflight",
+                                );
+                        const clearApi = async (token) => {
+                            const res = await fetch(`${base}/cart/clear-cart`, {
+                                method: "PUT",
+                                headers: as(token),
+                            });
+                            const body = await res.json();
+                            return { status: res.status, text: body.message ?? body.error ?? null };
+                        };
+                        const apiCart = async () => {
+                            const res = await fetch(`${base}/cart/get-cart`, {
+                                headers: as(shopperAuth.token),
+                            });
+                            return {
+                                status: res.status,
+                                cart: res.status === 200 ? (await res.json()).cart : null,
+                            };
+                        };
+                        const clearAdmin = await clearApi(adminAuth.token);
+                        const clearEmpty = await clearApi(shopperAuth.token);
+                        check(
+                            "ECA-24 API: PUT /cart/clear-cart is 403 `Action Forbidden` for the seed admin and 404 `No items in cart.` for the shopper's empty cart",
+                            clearAdmin.status === 403 &&
+                                clearAdmin.text === "Action Forbidden" &&
+                                clearEmpty.status === 404 &&
+                                clearEmpty.text === "No items in cart.",
+                            JSON.stringify({ admin: clearAdmin, empty: clearEmpty }),
+                        );
+                        // A x2 and B x1 = 3 tins on 2 lines.
+                        const addTins = async (p, quantity) =>
+                            (
+                                await fetch(`${base}/cart/add-to-cart`, {
+                                    method: "POST",
+                                    headers: as(shopperAuth.token),
+                                    body: JSON.stringify({
+                                        productId: p._id,
+                                        quantity,
+                                        subtotal: cents(quantity * p.price),
+                                    }),
+                                })
+                            ).status;
+                        const clearAddA = await addTins(product, 2);
+                        const clearAddB = await addTins(productB, 1);
+                        const filled = await apiCart();
+                        check(
+                            "ECA-24 API: A x2 and B x1 are added (201); GET /cart/get-cart has 2 lines, total quantity 3",
+                            clearAddA === 201 &&
+                                clearAddB === 201 &&
+                                filled.status === 200 &&
+                                filled.cart.cartItems.length === 2 &&
+                                sumOf(filled.cart, "quantity") === 3,
+                            JSON.stringify({
+                                clearAddA,
+                                clearAddB,
+                                lines: filled.cart?.cartItems?.length,
+                            }),
+                        );
+                        await open("/cart", ".cm-cart-row");
+                        await page.until(
+                            `[...document.querySelectorAll(".cm-cart-name")].every((el) => el.textContent.trim())`,
+                            "the product names",
+                            10000,
+                        );
+                        const clearView = () =>
+                            page.run(`(() => {
+                            const r = (el) => {
+                                if (!el) return null;
+                                const b = el.getBoundingClientRect();
+                                return { t: b.top, b: b.bottom, l: b.left, r: b.right, w: b.width, h: b.height };
+                            };
+                            const dlg = document.querySelector('[role="dialog"]');
+                            const scrim = document.querySelector(".cm-modal-scrim");
+                            const keepBtn = dlg ? [...dlg.querySelectorAll("button")].find((b) => b.textContent.trim().toLowerCase() === "keep items") : null;
+                            const goBtn = dlg ? [...dlg.querySelectorAll("button")].find((b) => b.textContent.trim().toLowerCase() === "clear cart") : null;
+                            const page = document.querySelector(".cm-cart-clear");
+                            const active = document.activeElement;
+                            const sum = document.querySelector(".cm-cart-summary");
+                            const empty = document.querySelector(".cm-cart-empty");
+                            return {
+                                overflow: document.documentElement.scrollWidth - window.innerWidth,
+                                rows: document.querySelectorAll(".cm-cart-row").length,
+                                badge: document.querySelector(".cm-nav .cm-cart-count")?.textContent.trim() ?? null,
+                                summary: sum ? [...sum.querySelectorAll(".cm-cart-summary-line span")].map((el) => el.textContent.trim()) : null,
+                                pageButton: page ? { text: page.textContent.trim(), rect: r(page), color: getComputedStyle(page).color, upper: getComputedStyle(page).textTransform, disabled: page.disabled, inSummary: !!sum && sum.contains(page) } : null,
+                                dialog: dlg ? {
+                                    role: dlg.getAttribute("role"),
+                                    modal: dlg.getAttribute("aria-modal"),
+                                    title: document.getElementById(dlg.getAttribute("aria-labelledby"))?.textContent.trim() ?? null,
+                                    titleUpper: getComputedStyle(document.getElementById(dlg.getAttribute("aria-labelledby"))).textTransform,
+                                    text: dlg.querySelector(".cm-confirm-text")?.textContent.trim() ?? null,
+                                    buttons: [...dlg.querySelectorAll("button")].map((b) => b.textContent.trim()),
+                                    hasClose: !!dlg.querySelector(".cm-modal-close"),
+                                    rect: r(dlg),
+                                    bg: getComputedStyle(dlg).backgroundColor,
+                                    radius: getComputedStyle(dlg).borderTopLeftRadius,
+                                    scrimBg: getComputedStyle(scrim).backgroundColor,
+                                    scrimFixed: getComputedStyle(scrim).position,
+                                    keep: keepBtn ? { rect: r(keepBtn), disabled: keepBtn.disabled, secondary: keepBtn.classList.contains("btn-secondary") } : null,
+                                    go: goBtn ? { rect: r(goBtn), disabled: goBtn.disabled, primary: goBtn.classList.contains("btn-primary") } : null,
+                                    focusInside: dlg.contains(active),
+                                    focusIsKeep: active === keepBtn,
+                                    bodyOverflow: document.body.style.overflow,
+                                } : null,
+                                active: active ? active.className || active.tagName : null,
+                                activeIsClear: active === page,
+                                empty: empty ? { title: empty.querySelector(".cm-cart-empty-title")?.textContent.trim(), text: empty.querySelector(".cm-cart-empty-text")?.textContent.trim() } : null,
+                                alert: document.querySelector(".cm-cart-page .cm-error")?.textContent.trim() ?? null,
+                            };
+                        })()`);
+                        const focusClear = () =>
+                            page.run(`document.querySelector(".cm-cart-clear").focus()`);
+                        const openDialog = async () => {
+                            await focusClear();
+                            await page.run(`document.querySelector(".cm-cart-clear").click()`);
+                            await page.until(
+                                `!!document.querySelector('[role="dialog"]')`,
+                                "the dialog",
+                                5000,
+                            );
+                            await sleep(200);
+                        };
+                        const pressEsc = () =>
+                            page.run(
+                                `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
+                            );
+                        const putMark = net.requests.length;
+                        const c0 = await clearView();
+                        check(
+                            "ECA-24: the summary has a CLEAR CART text button (44px+ hit area, uppercase, Text Muted token), under TOTAL inside the card; no dialog yet",
+                            c0.pageButton?.text.toLowerCase() === "clear cart" &&
+                                c0.pageButton.inSummary &&
+                                c0.pageButton.rect.h >= 44 &&
+                                c0.pageButton.rect.w >= 44 &&
+                                c0.pageButton.upper === "uppercase" &&
+                                c0.pageButton.color === rgb(TOKENS[theme].muted) &&
+                                c0.dialog === null &&
+                                c0.badge === "3" &&
+                                c0.rows === 2,
+                            JSON.stringify(c0.pageButton),
+                        );
+                        await openDialog();
+                        const c1 = await clearView();
+                        const d1 = c1.dialog;
+                        check(
+                            "ECA-24 AC5: CLEAR CART opens a modal dialog (role dialog, aria-modal) titled `Clear your cart?` (uppercase heading) with `This removes all 3 items.` (3 = total quantity on 2 lines) and exactly KEEP ITEMS + CLEAR CART, no close x",
+                            d1 &&
+                                d1.role === "dialog" &&
+                                d1.modal === "true" &&
+                                d1.title === "Clear your cart?" &&
+                                d1.titleUpper === "uppercase" &&
+                                d1.text === "This removes all 3 items." &&
+                                JSON.stringify(d1.buttons) ===
+                                    JSON.stringify(["Keep items", "Clear cart"]) &&
+                                !d1.hasClose &&
+                                c1.rows === 2,
+                            JSON.stringify({
+                                title: d1?.title,
+                                text: d1?.text,
+                                buttons: d1?.buttons,
+                            }),
+                        );
+                        check(
+                            "ECA-24 AC5: focus moved inside the dialog, to KEEP ITEMS; body scroll is locked; no request has been sent",
+                            d1 &&
+                                d1.focusInside &&
+                                d1.focusIsKeep &&
+                                d1.bodyOverflow === "hidden" &&
+                                putsSince(putMark).length === 0,
+                            JSON.stringify({
+                                inside: d1?.focusInside,
+                                keep: d1?.focusIsKeep,
+                                active: c1.active,
+                            }),
+                        );
+                        const scrimAlpha = /0\.4\b/.test(d1?.scrimBg ?? "");
+                        const cardW = d1?.rect.w;
+                        const sameRow = d1 && Math.abs(d1.keep.rect.t - d1.go.rect.t) < 2;
+                        const rightAligned = d1 && Math.abs(d1.rect.r - 40 - d1.go.rect.r) <= 2;
+                        check(
+                            "ECA-24 AC4: the card sits on a 40% Primary Deep scrim (fixed), Surface fill, XL radius, buttons 44px+ high: KEEP ITEMS outlined (secondary) + CLEAR CART primary",
+                            d1 &&
+                                d1.scrimFixed === "fixed" &&
+                                scrimAlpha &&
+                                d1.bg === rgb(TOKENS[theme].surface) &&
+                                parseFloat(d1.radius) >= 16 &&
+                                d1.keep.secondary &&
+                                d1.go.primary &&
+                                d1.keep.rect.h >= 44 &&
+                                d1.go.rect.h >= 44 &&
+                                c1.overflow <= 0,
+                            JSON.stringify({
+                                scrim: d1?.scrimBg,
+                                bg: d1?.bg,
+                                radius: d1?.radius,
+                                overflow: c1.overflow,
+                            }),
+                        );
+                        check(
+                            width >= 768
+                                ? "ECA-24 AC4: at this width the card is 480px wide and the buttons sit on one line, right aligned (Figma 20:4984)"
+                                : "ECA-24 AC4: at this width the card fits the screen and the two buttons sit side by side (Figma 20:5242)",
+                            d1 &&
+                                sameRow &&
+                                (width >= 768
+                                    ? Math.abs(cardW - 480) <= 1 && rightAligned
+                                    : cardW <= width - 16 && d1.keep.rect.r <= d1.go.rect.l),
+                            JSON.stringify({
+                                card: d1?.rect,
+                                keep: d1?.keep.rect,
+                                go: d1?.go.rect,
+                            }),
+                        );
+                        screenshots.push(
+                            await shot(`cart-clear-confirm-${theme}-${width}`, { full: true }),
+                        );
+
+                        // Esc closes; the focus goes back to the page's CLEAR CART button.
+                        await pressEsc();
+                        await page.until(
+                            `!document.querySelector('[role="dialog"]')`,
+                            "Esc to close the dialog",
+                            5000,
+                        );
+                        await sleep(200);
+                        const c2 = await clearView();
+                        check(
+                            "ECA-24 AC1/AC5: Esc closes the dialog, focus is back on CLEAR CART, body scroll is released, both lines are still on the page, no request sent",
+                            c2.dialog === null &&
+                                c2.activeIsClear &&
+                                c2.rows === 2 &&
+                                putsSince(putMark).length === 0,
+                            JSON.stringify({ active: c2.active, rows: c2.rows }),
+                        );
+                        // Reopen and press KEEP ITEMS.
+                        await openDialog();
+                        await page.run(
+                            `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim().toLowerCase() === "keep items").click()`,
+                        );
+                        await page.until(
+                            `!document.querySelector('[role="dialog"]')`,
+                            "KEEP ITEMS to close the dialog",
+                            5000,
+                        );
+                        await sleep(200);
+                        const c3 = await clearView();
+                        const kept = await apiCart();
+                        check(
+                            "ECA-24 AC1: KEEP ITEMS closes the dialog and returns focus to CLEAR CART; no PUT was sent; the page still shows 2 rows, Items 3, badge 3, the same TOTAL; GET /cart/get-cart still has the same 2 lines, quantity 3",
+                            c3.dialog === null &&
+                                c3.activeIsClear &&
+                                putsSince(putMark).length === 0 &&
+                                c3.rows === 2 &&
+                                c3.summary?.[1] === "3" &&
+                                c3.summary?.[3] === c0.summary?.[3] &&
+                                c3.badge === "3" &&
+                                kept.status === 200 &&
+                                kept.cart.cartItems.length === 2 &&
+                                sumOf(kept.cart, "quantity") === 3 &&
+                                kept.cart.totalPrice === filled.cart.totalPrice,
+                            JSON.stringify({
+                                puts: putsSince(putMark).length,
+                                rows: c3.rows,
+                                summary: c3.summary,
+                                badge: c3.badge,
+                                server: kept.cart?.totalPrice,
+                            }),
+                        );
+
+                        // Confirm with the PUT held: both dialog buttons are disabled while it runs.
+                        await openDialog();
+                        const putPauser = await pausePatches(
+                            state,
+                            `${base}/cart/clear-cart*`,
+                            "PUT",
+                        );
+                        try {
+                            putPauser.hold();
+                            const mark4 = net.requests.length;
+                            await page.run(
+                                `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim().toLowerCase() === "clear cart").click()`,
+                            );
+                            await putPauser.paused();
+                            await sleep(300);
+                            const c4 = await clearView();
+                            // A second click while the request is held sends nothing more.
+                            await page.run(
+                                `[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim().toLowerCase() === "clear cart").click()`,
+                            );
+                            await sleep(300);
+                            check(
+                                "ECA-24 AC6: while the PUT is paused the dialog stays open with both buttons disabled, the page still shows 2 rows and badge 3, and a second click sends no second PUT",
+                                c4.dialog !== null &&
+                                    c4.dialog.keep.disabled &&
+                                    c4.dialog.go.disabled &&
+                                    c4.rows === 2 &&
+                                    c4.badge === "3" &&
+                                    putsSince(mark4).length === 1,
+                                JSON.stringify({
+                                    rows: c4.rows,
+                                    badge: c4.badge,
+                                    puts: putsSince(mark4).length,
+                                }),
+                            );
+                            putPauser.release();
+                            await page.until(
+                                `!!document.querySelector(".cm-cart-empty")`,
+                                "the empty state",
+                                10000,
+                            );
+                            await sleep(300);
+                            const c5 = await clearView();
+                            const answered = net.responses
+                                .slice(mark4)
+                                .filter(
+                                    (r) =>
+                                        r.type !== "Preflight" &&
+                                        r.url === `${base}/cart/clear-cart`,
+                                );
+                            const cleared = await apiCart();
+                            check(
+                                "ECA-24 AC6: exactly one PUT /cart/clear-cart was sent and answered 200",
+                                putsSince(mark4).length === 1 &&
+                                    answered.length === 1 &&
+                                    answered[0].status === 200,
+                                JSON.stringify({
+                                    puts: putsSince(mark4).length,
+                                    answers: answered.map((a) => a.status),
+                                }),
+                            );
+                            check(
+                                "ECA-24 AC2/AC3: the dialog is closed; the page shows exactly `Nothing in the bowl yet` and `Your cart is empty.`; no rows, no summary, no CLEAR CART button, no alert; the navbar badge is gone; focus is on the empty heading",
+                                c5.dialog === null &&
+                                    c5.empty?.title === "Nothing in the bowl yet" &&
+                                    c5.empty.text === "Your cart is empty." &&
+                                    c5.rows === 0 &&
+                                    c5.summary === null &&
+                                    c5.pageButton === null &&
+                                    c5.alert === null &&
+                                    c5.badge === null &&
+                                    String(c5.active).includes("cm-cart-empty-title") &&
+                                    c5.overflow <= 0,
+                                JSON.stringify({
+                                    empty: c5.empty,
+                                    badge: c5.badge,
+                                    active: c5.active,
+                                    overflow: c5.overflow,
+                                }),
+                            );
+                            check(
+                                "ECA-24 AC2/AC3: GET /cart/get-cart is 200 with cartItems [] and totalPrice 0 (or 404)",
+                                (cleared.status === 200 &&
+                                    cleared.cart.cartItems.length === 0 &&
+                                    cleared.cart.totalPrice === 0) ||
+                                    cleared.status === 404,
+                                JSON.stringify({
+                                    status: cleared.status,
+                                    items: cleared.cart?.cartItems?.length,
+                                    total: cleared.cart?.totalPrice,
+                                }),
+                            );
+                            screenshots.push(
+                                await shot(`cart-cleared-${theme}-${width}`, { full: true }),
+                            );
+                        } finally {
+                            putPauser.close();
+                        }
+                        await open("/cart", ".cm-cart-empty");
+                        const c6 = await clearView();
+                        check(
+                            "ECA-24 AC2/AC3/AC6: after a reload the cart is still empty, no CLEAR CART button, no badge",
+                            c6.empty?.title === "Nothing in the bowl yet" &&
+                                c6.rows === 0 &&
+                                c6.pageButton === null &&
+                                c6.badge === null,
+                            JSON.stringify({ empty: c6.empty, badge: c6.badge }),
+                        );
+                    }
 
                     check(
                         "no console errors",

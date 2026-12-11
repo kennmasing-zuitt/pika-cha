@@ -35,3 +35,11 @@ export async function removeFromCart(productId) {
     const { data } = await api.patch(`/cart/${productId}/remove-from-cart`);
     return data;
 }
+
+// PUT /cart/clear-cart (no body) -> 200 { message: "Cart cleared successfully", cart } with cartItems: []
+// and totalPrice 0. 404 { message: "No items in cart." } (already empty) or { message: "Cart not found." }
+// (no cart): both mean an empty cart, the store decides. 403 for admins.
+export async function clearCartRequest() {
+    const { data } = await api.put("/cart/clear-cart");
+    return data;
+}

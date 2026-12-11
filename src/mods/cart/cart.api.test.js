@@ -5,14 +5,22 @@ import {
     addedCart201,
     cartNotFound404,
     cartWithItems200,
+    cleared200,
     invalidProductId400,
     itemNotFound404,
+    noItemsInCart404,
     quantityInvalid400,
     quantityUpdatedUp200,
     removedFirst200,
 } from "../../mocks/cart.js";
 import { serverError } from "../../mocks/products.js";
-import { addToCart, getCart, removeFromCart, updateCartQuantity } from "./cart.api.js";
+import {
+    addToCart,
+    clearCartRequest,
+    getCart,
+    removeFromCart,
+    updateCartQuantity,
+} from "./cart.api.js";
 
 const original = api.defaults.adapter;
 afterEach(() => {
@@ -138,6 +146,31 @@ describe("removeFromCart", () => {
         });
         await expect(removeFromCart("6650a1b2c3d4e5f607182962")).rejects.toMatchObject({
             response: { status: 404, data: itemNotFound404 },
+        });
+    });
+});
+
+describe("clearCartRequest", () => {
+    it("sends PUT /cart/clear-cart with no body and returns the 200 body", async () => {
+        let seen;
+        const inner = fakeAdapter({ "PUT /cart/clear-cart": { status: 200, data: cleared200 } });
+        api.defaults.adapter = (config) => {
+            seen = config;
+            return inner(config);
+        };
+        const body = await clearCartRequest();
+        expect(seen.method).toBe("put");
+        expect(seen.url).toBe("/cart/clear-cart");
+        expect(seen.data).toBeUndefined();
+        expect(body).toEqual(cleared200);
+    });
+
+    it("rejects with the server's 404 { message }", async () => {
+        api.defaults.adapter = fakeAdapter({
+            "PUT /cart/clear-cart": { status: 404, data: noItemsInCart404 },
+        });
+        await expect(clearCartRequest()).rejects.toMatchObject({
+            response: { status: 404, data: noItemsInCart404 },
         });
     });
 });

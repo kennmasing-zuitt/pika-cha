@@ -13,6 +13,8 @@ import {
     centsUpdatedUp200,
     cartNotFound404,
     cartWithItems200,
+    cleared200,
+    noItemsInCart404,
     cartWithMissingProduct200,
     itemNotFound404,
     quantityUpdatedDown200,
@@ -37,6 +39,8 @@ beforeEach(() => {
 });
 afterEach(() => {
     api.defaults.adapter = original;
+    document.body.innerHTML = "";
+    document.body.style.overflow = "";
 });
 
 const cartOk = (data) => ({ "GET /cart/get-cart": { status: 200, data } });
@@ -45,14 +49,14 @@ const products = {
     [`GET /products/${second._id}`]: { status: 200, data: second },
 };
 
-// With `hold`, a PATCH waits until release() is called; the other routes answer at once.
+// With `hold`, a PATCH (or PUT) waits until release() is called; the other routes answer at once.
 async function open(routes, { hold = false } = {}) {
     const calls = [];
     const bodies = [];
     const inner = fakeAdapter(routes, calls);
     let release = () => {};
     api.defaults.adapter = async (config) => {
-        if (config.method === "patch") {
+        if (config.method === "patch" || config.method === "put") {
             bodies.push(config.data ? JSON.parse(config.data) : null);
             if (hold) await new Promise((resolve) => (release = resolve));
         }
@@ -68,7 +72,7 @@ async function open(routes, { hold = false } = {}) {
     });
     router.push("/cart");
     await router.isReady();
-    const wrapper = mount(CartPage, { global: { plugins: [router] } });
+    const wrapper = mount(CartPage, { global: { plugins: [router] }, attachTo: document.body });
     await flushPromises();
     return { wrapper, calls, bodies, release: () => release() };
 }
@@ -649,6 +653,153 @@ describe("CartPage", () => {
             expect(block).toContain("var(--text-muted)");
             expect(block).toContain("underline");
             expect(block).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+        });
+    });
+
+    describe("clear cart", () => {
+        const clearUrl = "PUT /cart/clear-cart";
+        const clearButton = (w) => w.find("button.cm-cart-clear");
+        const dialog = (w) => w.find("[role=dialog]");
+        const confirmButton = (w) => dialog(w).find(".btn-primary");
+        const keepButton = (w) => dialog(w).find(".btn-secondary");
+        const totalOf = (w) => w.find(".cm-cart-summary-total-value").text();
+        const afterClear = {
+            "GET /cart/get-cart": { status: 200, data: { cart: cleared200.cart } },
+        };
+        const withClear = (response) => ({
+            ...cartOk(cartWithItems200),
+            ...products,
+            [clearUrl]: response,
+        });
+        const puts = (calls) => calls.filter((c) => c === clearUrl);
+
+        it("CLEAR CART opens the dialog and sends nothing", async () => {
+            const { wrapper, calls } = await open(withClear({ status: 200, data: cleared200 }));
+            expect(dialog(wrapper).exists()).toBe(false);
+            await clearButton(wrapper).trigger("click");
+            expect(dialog(wrapper).exists()).toBe(true);
+            expect(puts(calls)).toHaveLength(0);
+        });
+
+        it("the dialog counts total quantity (2 + 1 = 3), not lines", async () => {
+            const { wrapper } = await open(withClear({ status: 200, data: cleared200 }));
+            await clearButton(wrapper).trigger("click");
+            expect(dialog(wrapper).find(".cm-confirm-text").text()).toBe(
+                "This removes all 3 items.",
+            );
+            expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+        });
+
+        it("KEEP ITEMS closes the dialog, keeps rows and TOTAL, sends no PUT", async () => {
+            const { wrapper, calls } = await open(withClear({ status: 200, data: cleared200 }));
+            // A real click focuses the button first; the dialog hands focus back to it.
+            clearButton(wrapper).element.focus();
+            await clearButton(wrapper).trigger("click");
+            await keepButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(dialog(wrapper).exists()).toBe(false);
+            expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+            expect(totalOf(wrapper)).toBe("$4,800.00");
+            expect(useCartStore().count).toBe(3);
+            expect(puts(calls)).toHaveLength(0);
+            expect(document.activeElement).toBe(clearButton(wrapper).element);
+        });
+
+        it("Esc closes the dialog and sends no PUT", async () => {
+            const { wrapper, calls } = await open(withClear({ status: 200, data: cleared200 }));
+            await clearButton(wrapper).trigger("click");
+            await dialog(wrapper).trigger("keydown", { key: "Escape" });
+            await flushPromises();
+            expect(dialog(wrapper).exists()).toBe(false);
+            expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+            expect(puts(calls)).toHaveLength(0);
+        });
+
+        it("confirm sends one PUT, then shows the empty state, count 0, no summary", async () => {
+            const routes = withClear({ status: 200, data: cleared200 });
+            const { wrapper, calls } = await open(routes);
+            await clearButton(wrapper).trigger("click");
+            Object.assign(routes, afterClear);
+            await confirmButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(puts(calls)).toHaveLength(1);
+            expect(dialog(wrapper).exists()).toBe(false);
+            expect(wrapper.find(".cm-cart-empty-title").text()).toBe("Nothing in the bowl yet");
+            expect(wrapper.find(".cm-cart-empty-text").text()).toBe("Your cart is empty.");
+            expect(wrapper.find(".cm-cart-summary").exists()).toBe(false);
+            expect(wrapper.find(".cm-cart-clear").exists()).toBe(false);
+            expect(wrapper.find(".cm-cart-row").exists()).toBe(false);
+            expect(useCartStore().count).toBe(0);
+            expect(document.activeElement).toBe(wrapper.find(".cm-cart-empty-title").element);
+        });
+
+        it("a double click on CLEAR CART in the dialog sends one PUT", async () => {
+            const routes = withClear({ status: 200, data: cleared200 });
+            const { wrapper, calls, bodies, release } = await open(routes, { hold: true });
+            await clearButton(wrapper).trigger("click");
+            await confirmButton(wrapper).trigger("click");
+            await confirmButton(wrapper).trigger("click");
+            await flushPromises();
+            // The held adapter records before it waits: one entry = one request sent.
+            expect(bodies).toHaveLength(1);
+            expect(confirmButton(wrapper).attributes("disabled")).toBeDefined();
+            expect(keepButton(wrapper).attributes("disabled")).toBeDefined();
+            for (const b of wrapper.findAll("button.cm-cart-remove, .cm-qty-btn")) {
+                expect(b.attributes("disabled")).toBeDefined();
+            }
+            Object.assign(routes, afterClear);
+            release();
+            await flushPromises();
+            expect(puts(calls)).toHaveLength(1);
+            expect(wrapper.find(".cm-cart-empty-title").exists()).toBe(true);
+        });
+
+        it("404 No items in cart. shows the empty state, no error", async () => {
+            const routes = withClear({ status: 404, data: noItemsInCart404 });
+            const { wrapper } = await open(routes);
+            await clearButton(wrapper).trigger("click");
+            Object.assign(routes, afterClear);
+            await confirmButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".cm-cart-empty-title").exists()).toBe(true);
+            expect(wrapper.find(".cm-error").exists()).toBe(false);
+            expect(useCartStore().count).toBe(0);
+        });
+
+        it("a 500 closes the dialog, keeps rows and TOTAL, shows the message", async () => {
+            const { wrapper } = await open(withClear({ status: 500, data: serverError }));
+            await clearButton(wrapper).trigger("click");
+            await confirmButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(dialog(wrapper).exists()).toBe(false);
+            expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+            expect(totalOf(wrapper)).toBe("$4,800.00");
+            expect(wrapper.find(".cm-error").text()).toBe("Internal Server Error");
+            expect(useCartStore().count).toBe(3);
+            expect(clearButton(wrapper).attributes("disabled")).toBeUndefined();
+        });
+
+        it("opening the dialog again hides the old error", async () => {
+            const { wrapper } = await open(withClear({ status: 500, data: serverError }));
+            await clearButton(wrapper).trigger("click");
+            await confirmButton(wrapper).trigger("click");
+            await flushPromises();
+            await clearButton(wrapper).trigger("click");
+            expect(wrapper.find(".cm-error").exists()).toBe(false);
+        });
+
+        it("an empty cart (404 on load) has no CLEAR CART and no dialog", async () => {
+            const { wrapper } = await open({
+                "GET /cart/get-cart": { status: 404, data: cartNotFound404 },
+            });
+            expect(wrapper.find(".cm-cart-clear").exists()).toBe(false);
+            expect(dialog(wrapper).exists()).toBe(false);
+            expect(wrapper.find(".cm-cart-empty-title").exists()).toBe(true);
+        });
+
+        it("a cart with no lines (200, emptied) has no CLEAR CART", async () => {
+            const { wrapper } = await open(cartOk(cartEmptyList200));
+            expect(wrapper.find(".cm-cart-clear").exists()).toBe(false);
         });
     });
 });

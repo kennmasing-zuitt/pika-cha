@@ -4,6 +4,7 @@
     import { getProduct } from "../../catalog/catalog.api.js";
     import CartEmpty from "../components/CartEmpty.vue";
     import CartRow from "../components/CartRow.vue";
+    import ClearCartDialog from "../components/ClearCartDialog.vue";
     import OrderSummary from "../components/OrderSummary.vue";
     import { useCartStore } from "../cart.store.js";
 
@@ -56,6 +57,24 @@
         target?.focus();
     }
 
+    // Clear cart: the dialog asks first. On success the empty state takes the focus (the opener is
+    // gone); on an error the dialog closes, the server message shows and the cart stays.
+    const confirming = ref(false);
+
+    function askClear() {
+        cart.clearError = "";
+        confirming.value = true;
+    }
+
+    async function clearAll() {
+        const ok = await cart.emptyCart();
+        removed.value = "";
+        confirming.value = false;
+        if (!ok) return;
+        await nextTick();
+        document.querySelector(".cm-cart-empty-title")?.focus();
+    }
+
     // A failed load shows the server message; with no cart ever loaded there is nothing else to show.
     const failed = computed(() => cart.error && !cart.cart);
     const showError = computed(() => cart.loaded && Boolean(cart.error));
@@ -71,6 +90,7 @@
             </RouterLink>
         </div>
         <p v-if="showError" class="cm-error" role="alert">{{ cart.error }}</p>
+        <p v-if="cart.clearError" class="cm-error" role="alert">{{ cart.clearError }}</p>
         <template v-if="cart.loaded && !failed">
             <CartEmpty v-if="empty" />
             <template v-else>
@@ -92,16 +112,28 @@
                                 :key="item._id ?? item.productId"
                                 :item="item"
                                 :product="products.get(item.productId)"
-                                :busy="Boolean(cart.updating)"
+                                :busy="Boolean(cart.updating) || cart.clearing"
                                 :error="cart.rowErrors[item.productId] ?? ''"
                                 @change="change"
                                 @remove="remove"
                             />
                         </ul>
                     </div>
-                    <OrderSummary :count="cart.count" :total="cart.cart?.totalPrice ?? 0" />
+                    <OrderSummary
+                        :count="cart.count"
+                        :total="cart.cart?.totalPrice ?? 0"
+                        :busy="Boolean(cart.updating) || cart.clearing"
+                        @clear="askClear"
+                    />
                 </div>
             </template>
         </template>
+        <ClearCartDialog
+            :open="confirming"
+            :count="cart.count"
+            :busy="cart.clearing"
+            @close="confirming = false"
+            @confirm="clearAll"
+        />
     </section>
 </template>
