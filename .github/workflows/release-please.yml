@@ -1,0 +1,89 @@
+name: Release Please
+
+on:
+    push:
+        branches: [main]
+    workflow_dispatch:
+        inputs:
+            version:
+                description: Existing published release, X.Y.Z without v (missing image only)
+                required: true
+                type: string
+
+permissions: {}
+
+concurrency:
+    group: release-please
+    cancel-in-progress: false
+
+jobs:
+    release-please:
+        if: github.event_name == 'push'
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            contents: write
+            pull-requests: write
+        outputs:
+            release_created: ${{ steps.release.outputs.release_created }}
+            version: ${{ steps.release.outputs.version }}
+        steps:
+            - uses: googleapis/release-please-action@v5
+              id: release
+
+    image:
+        needs: release-please
+        if: >-
+            !cancelled() &&
+            (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch')
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        permissions:
+            contents: read
+            packages: write
+        env:
+            VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || needs.release-please.outputs.version }}
+            GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        steps:
+            - name: Validate published release and image name
+              env:
+                  REPOSITORY: ${{ github.repository }}
+              run: |
+                  [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+                  gh api "repos/$REPOSITORY/releases/tags/v$VERSION" > release.json
+                  jq -e --arg tag "v$VERSION" '.tag_name == $tag and .draft == false and .prerelease == false' release.json
+                  echo "IMAGE=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_ENV"
+            - uses: actions/checkout@v4
+              with:
+                  ref: v${{ env.VERSION }}
+            - name: Tagged commit
+              id: revision
+              run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            - uses: docker/setup-buildx-action@v3
+            - uses: docker/login-action@v3
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+            # Fail closed: auth/network failures do not mean the tag is absent.
+            - name: Refuse to overwrite an existing image
+              run: |
+                  if out=$(docker buildx imagetools inspect "$IMAGE:$VERSION" 2>&1); then
+                      echo "::error::$IMAGE:$VERSION already exists; not overwriting"
+                      exit 1
+                  fi
+                  if [[ "$out" != "ERROR: $IMAGE:$VERSION: not found" ]] && ! printf '%s' "$out" | grep -qiE 'manifest unknown|name unknown'; then
+                      echo "::error::Cannot establish image absence: $out"
+                      exit 1
+                  fi
+            - uses: docker/build-push-action@v6
+              with:
+                  context: .
+                  platforms: linux/amd64
+                  push: true
+                  tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+                  build-args: VITE_API_URL=/api
+                  labels: |
+                      org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+                      org.opencontainers.image.version=${{ env.VERSION }}
+                      org.opencontainers.image.revision=${{ steps.revision.outputs.sha }}
