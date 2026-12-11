@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.3.0](https://github.com/kennmasing-zuitt/pika-cha/compare/v1.2.0...v1.3.0) (2026-12-11)
+
+
+### Features
+
+* **cart:** add to cart on the product page (ECA-18) ([#21](https://github.com/kennmasing-zuitt/pika-cha/issues/21)) ([7394cf9](https://github.com/kennmasing-zuitt/pika-cha/commit/7394cf976f1183192ad876c69f4e3d486cca166f))
+* **cart:** cart page lists the items (ECA-19) ([#23](https://github.com/kennmasing-zuitt/pika-cha/issues/23)) ([b3402d0](https://github.com/kennmasing-zuitt/pika-cha/commit/b3402d0352e95ab9469aa7958bd1ef1237e1389c))
+* **cart:** change item quantity in the cart (ECA-20) ([#24](https://github.com/kennmasing-zuitt/pika-cha/issues/24)) ([24ee9e1](https://github.com/kennmasing-zuitt/pika-cha/commit/24ee9e1f93564937b98caa9b47a8487ad6b5c99f))
+* **cart:** checkout creates one order and shows order placed (ECA-25) ([#29](https://github.com/kennmasing-zuitt/pika-cha/issues/29)) ([add5aa7](https://github.com/kennmasing-zuitt/pika-cha/commit/add5aa7fff115d021dba37fcef736075fdacb611))
+* **cart:** clear the cart with a confirm dialog (ECA-24) ([#28](https://github.com/kennmasing-zuitt/pika-cha/issues/28)) ([8810dfa](https://github.com/kennmasing-zuitt/pika-cha/commit/8810dfa359d9724d8a174ef528a056202e906a33))
+* **cart:** remove an item from the cart (ECA-23) ([#27](https://github.com/kennmasing-zuitt/pika-cha/issues/27)) ([b777b2e](https://github.com/kennmasing-zuitt/pika-cha/commit/b777b2e46fe8201ab90b90cb622e6059533ff45d))
+* **cart:** row subtotal in the cart (ECA-21) ([#25](https://github.com/kennmasing-zuitt/pika-cha/issues/25)) ([6828f22](https://github.com/kennmasing-zuitt/pika-cha/commit/6828f22f1b29b4a9d0d68c53397e898eaf26eb5c))
+* **cart:** total price in the order summary (ECA-22) ([#26](https://github.com/kennmasing-zuitt/pika-cha/issues/26)) ([620eab8](https://github.com/kennmasing-zuitt/pika-cha/commit/620eab83da1e24e8d6f0ee8ae7b9a5256f72e1fe))
+
 ## [1.2.0](https://github.com/kennmasing-zuitt/pika-cha/compare/v1.1.0...v1.2.0) (2026-12-11)
 
 
