@@ -38,6 +38,8 @@ and a clean server checkout. After editing `src/`, `doctor` fails until `down` +
   not flush left, no sideways scroll.
 - `flow theme --width 390,1440`: theme toggle on `/` and `/nope` (rightmost, 44x44, labelled), click flips and survives reload,
   device default both ways, no wrong theme while loading, dark colour values; shots `theme-light-<w>`, `theme-dark-<w>`.
+- `flow cart --width 390,1440`: add to cart on the product page with a fresh registered shopper against the local server
+  (POST body, banner, VIEW CART, 8:4 row, navbar badge 2 then 3, reload), guest and seed admin views; light and dark.
 - `flow login --width 390,1440,2560`: Log in against the local server (wrong password, unknown email, shopper and admin
   sign-in, reload, Log out, `/admin` guards, after-register notice, nav and footer per role), light and dark;
   shots `login-<state>-<w>[-dark]`.

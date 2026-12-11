@@ -1,0 +1,147 @@
+import { flushPromises } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { api } from "../../api.js";
+import { cartNotFound404, cartWithItems200 } from "../../mocks/cart.js";
+import { fakeAdapter } from "../../mocks/http.js";
+import { activeProducts, serverError } from "../../mocks/products.js";
+import { adminDetails, shopperDetails } from "../../mocks/users.js";
+import { useAuthStore } from "../auth/auth.store.js";
+import { useCartStore } from "./cart.store.js";
+
+const original = api.defaults.adapter;
+const [product] = activeProducts;
+
+let calls;
+beforeEach(() => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+    calls = [];
+});
+afterEach(() => {
+    api.defaults.adapter = original;
+});
+
+const serve = (routes) => {
+    api.defaults.adapter = fakeAdapter(routes, calls);
+};
+const cartCalls = () => calls.filter((c) => c.includes("/cart/"));
+const getOk = { "GET /cart/get-cart": { status: 200, data: cartWithItems200 } };
+
+// Builds the cart store before the user exists, like the app does, then signs in.
+async function signIn(details) {
+    const auth = useAuthStore();
+    const cart = useCartStore();
+    auth.user = details;
+    await flushPromises();
+    return { auth, cart };
+}
+
+describe("cart store", () => {
+    it("counts the total quantity over all lines", async () => {
+        serve(getOk);
+        const { cart } = await signIn(shopperDetails);
+        expect(cart.count).toBe(3);
+    });
+
+    it("counts 0 with no cart", () => {
+        const cart = useCartStore();
+        expect(cart.count).toBe(0);
+    });
+
+    it("loads once when a shopper signs in", async () => {
+        serve(getOk);
+        await signIn(shopperDetails);
+        expect(cartCalls()).toEqual(["GET /cart/get-cart"]);
+    });
+
+    it("treats 404 as an empty cart", async () => {
+        serve({ "GET /cart/get-cart": { status: 404, data: cartNotFound404 } });
+        const { cart } = await signIn(shopperDetails);
+        expect(cart.count).toBe(0);
+    });
+
+    it("keeps the old count when a load fails", async () => {
+        serve(getOk);
+        const { cart } = await signIn(shopperDetails);
+        serve({ "GET /cart/get-cart": { status: 500, data: serverError } });
+        await cart.load();
+        expect(cart.count).toBe(3);
+    });
+
+    it("makes no cart call for an admin or a guest", async () => {
+        serve(getOk);
+        await signIn(adminDetails);
+        useCartStore();
+        expect(cartCalls()).toEqual([]);
+        setActivePinia(createPinia());
+        useCartStore();
+        await flushPromises();
+        expect(cartCalls()).toEqual([]);
+    });
+
+    it("clears on logout", async () => {
+        serve(getOk);
+        const { auth, cart } = await signIn(shopperDetails);
+        expect(cart.count).toBe(3);
+        auth.logout();
+        await flushPromises();
+        expect(cart.count).toBe(0);
+    });
+
+    it("add sends quantity x price as subtotal", async () => {
+        let body;
+        const inner = fakeAdapter(
+            {
+                "GET /cart/get-cart": { status: 404, data: cartNotFound404 },
+                "POST /cart/add-to-cart": {
+                    status: 201,
+                    data: { message: "ok", cart: cartWithItems200.cart },
+                },
+            },
+            calls,
+        );
+        api.defaults.adapter = (config) => {
+            if (config.method === "post") body = JSON.parse(config.data);
+            return inner(config);
+        };
+        const { cart } = await signIn(shopperDetails);
+        expect(cart.count).toBe(0);
+        await cart.add(product, 2);
+        expect(body).toEqual({ productId: product._id, quantity: 2, subtotal: 3600 });
+    });
+
+    it("adding 2 then 1 of one product shows 3 (the server accumulates)", async () => {
+        let quantity = 0;
+        const line = (q) => ({
+            cart: {
+                cartItems: [{ productId: product._id, quantity: q, subtotal: q * product.price }],
+                totalPrice: q * product.price,
+            },
+        });
+        api.defaults.adapter = async (config) => {
+            const url = `${config.method.toUpperCase()} ${config.url}`;
+            calls.push(url);
+            if (url === "POST /cart/add-to-cart") {
+                quantity += JSON.parse(config.data).quantity;
+                return {
+                    status: 201,
+                    data: { message: "ok", ...line(quantity) },
+                    headers: {},
+                    config,
+                };
+            }
+            if (quantity === 0) {
+                const error = new Error("404");
+                error.response = { status: 404, data: cartNotFound404 };
+                throw error;
+            }
+            return { status: 200, data: line(quantity), headers: {}, config };
+        };
+        const { cart } = await signIn(shopperDetails);
+        await cart.add(product, 2);
+        expect(cart.count).toBe(2);
+        await cart.add(product, 1);
+        expect(cart.count).toBe(3);
+    });
+});
