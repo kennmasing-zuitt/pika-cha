@@ -21,6 +21,25 @@ Client (this repo):
 
 The home page lists the names from `GET /products/active`. Never commit a `.env` file.
 
+## GitHub Pages
+
+The Pages workflow builds pull requests without deploying. Pushes to `main` (or a
+manual run on `main`) build and deploy `dist/` to <https://pikacha.masings.com>.
+Keep Settings → Pages → Source set to **GitHub Actions**, with that custom domain
+and **Enforce HTTPS** enabled. The custom domain serves the app at `/`, so no
+repository subpath is needed.
+
+Set the public Actions repository variable `VITE_API_URL` to the deployed HTTPS
+API base URL before expecting catalog/auth calls to work. Vite embeds it at build
+time; changing the variable requires another deployment. Never put secrets in a
+`VITE_*` variable. Without it, the shell can render but API calls go to the Pages
+origin and fail. The API must also allow `https://pikacha.masings.com` in CORS;
+this workflow does not deploy or change the frozen backend.
+
+The workflow copies `index.html` to `404.html` for direct Vue route visits. Those
+visits render the app but retain GitHub Pages' HTTP 404 status. Builds are fresh
+from source; the currently committed `dist/` is not used or updated by the workflow.
+
 ## Tests and verify
 
 - `npm test` runs the Vitest suite once (fixtures in `src/mocks/`).
