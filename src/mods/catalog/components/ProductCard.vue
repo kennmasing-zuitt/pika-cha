@@ -13,7 +13,7 @@
         class="cm-product-card"
         :to="{ name: 'Product', params: { productId: product._id } }"
     >
-        <span class="cm-product-well"><TinImage /></span>
+        <span class="cm-product-well"><TinImage :name="product.name" /></span>
         <h3 class="cm-product-name h-anton">{{ product.name }}</h3>
         <p class="cm-product-description">{{ product.description }}</p>
         <span class="cm-product-foot">

@@ -43,7 +43,9 @@
         </RouterLink>
         <p v-if="error" class="cm-error" role="alert">{{ error }}</p>
         <div v-else-if="product" class="cm-product-detail">
-            <div class="cm-product-well cm-product-well-large"><TinImage /></div>
+            <div class="cm-product-well cm-product-well-large">
+                <TinImage :name="product.name" />
+            </div>
             <div class="cm-product-info">
                 <h1 class="h-anton cm-product-title">{{ product.name }}</h1>
                 <p class="cm-product-description">{{ product.description }}</p>
