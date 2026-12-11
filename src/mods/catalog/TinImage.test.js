@@ -10,6 +10,11 @@ describe("TinImage", () => {
         expect(imgs[0].attributes("src")).toContain("ujitawara-first-flush");
     });
 
+    it("shows the Winter Reserve tin", () => {
+        const wrapper = mount(TinImage, { props: { name: "Winter Reserve" } });
+        expect(wrapper.find(".cm-tin-own").attributes("src")).toContain("winter-reserve");
+    });
+
     it("falls back to the shared light and dark tin for unknown names", () => {
         const wrapper = mount(TinImage, { props: { name: "Mystery Matcha" } });
         expect(wrapper.find(".cm-tin-own").exists()).toBe(false);
