@@ -62,6 +62,15 @@ describe("HomePage", () => {
         expect(wrapper.text()).not.toContain(archivedProduct.name);
     });
 
+    it("shows the MATCHA word as the h1 with the approved tagline under it", async () => {
+        serve(200, activeProducts);
+        const wrapper = await mountHome();
+        await flushPromises();
+        expect(wrapper.find("h1").text()).toBe("MATCHA");
+        const tagline = wrapper.find(".cm-hero-copy h1 + p");
+        expect(tagline.text()).toBe("Stone-ground, one bowl at a time.");
+    });
+
     it("is busy while the request is pending", async () => {
         api.defaults.adapter = pendingAdapter();
         const wrapper = await mountHome();

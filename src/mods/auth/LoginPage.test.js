@@ -121,7 +121,8 @@ describe("LoginPage", () => {
         expect(calls.slice(0, 2)).toEqual(["POST /users/login", "GET /users/details"]);
         expect(router.currentRoute.value.path).toBe("/");
         expect(localStorage.getItem("token")).toBe(login200.access);
-        expect(wrapper.find("h1").text()).toBe("Stone-ground, one bowl at a time.");
+        expect(wrapper.find("h1").text()).toBe("MATCHA");
+        expect(wrapper.find(".cm-hero-tagline").text()).toBe("Stone-ground, one bowl at a time.");
     });
 
     it("sends an admin to /admin", async () => {

@@ -803,7 +803,16 @@ body {
 }
 
 .cm-hero .display {
-    font-size: 4rem;
+    margin-top: 0;
+    font-size: 5rem;
+    line-height: 1;
+    color: var(--hero-heading);
+}
+
+.cm-hero .cm-hero-tagline {
+    margin: 16px 0 0;
+    font-size: 1rem;
+    color: var(--on-fill);
 }
 
 .cm-hero-bowl {
@@ -1006,7 +1015,7 @@ body {
     }
 
     .cm-hero .display {
-        font-size: 5.5rem;
+        font-size: 9rem;
     }
 
     .cm-catalog-title {

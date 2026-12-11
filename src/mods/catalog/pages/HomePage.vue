@@ -23,7 +23,10 @@
 
 <template>
     <section class="hero-band cm-hero">
-        <h1 class="display">Stone-ground, one bowl at a time.</h1>
+        <div class="cm-hero-copy">
+            <h1 class="display">MATCHA</h1>
+            <p class="cm-hero-tagline">Stone-ground, one bowl at a time.</p>
+        </div>
         <img class="cm-hero-bowl" :src="heroBowl" alt="" />
     </section>
     <section class="cm-catalog" :aria-busy="loading">

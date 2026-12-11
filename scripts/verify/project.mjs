@@ -277,7 +277,11 @@ const flows = {
                 );
 
                 const h1 = await page.run(`document.querySelector("main h1")?.textContent ?? ""`);
-                check("hero line is the approved copy", h1.trim() === HERO, h1.trim());
+                check("hero h1 is MATCHA", h1.trim() === "MATCHA", h1.trim());
+                const tagline = await page.run(
+                    `document.querySelector("main .cm-hero-tagline")?.textContent ?? ""`,
+                );
+                check("hero tagline is the approved copy", tagline.trim() === HERO, tagline.trim());
                 const footer = await page.run(
                     `document.querySelector("footer")?.textContent ?? ""`,
                 );
@@ -500,8 +504,39 @@ const flows = {
                             ),
                         `body ${body}, card ${cards[0].card}, well ${cards[0].well}`,
                     );
-                    const heroH1 = await text("main h1");
-                    check("hero line is the approved copy", heroH1 === HERO, heroH1);
+                    const hero = await page.run(`(() => {
+                        const h1 = document.querySelector("main .cm-hero h1");
+                        const tag = document.querySelector("main .cm-hero .cm-hero-tagline");
+                        const box = h1?.getBoundingClientRect();
+                        const tbox = tag?.getBoundingClientRect();
+                        return {
+                            word: h1?.textContent.trim() ?? "",
+                            wordColor: h1 ? getComputedStyle(h1).color : "",
+                            wordWide: box ? box.width > 0 && box.height > 0 : false,
+                            wordSize: h1 ? parseFloat(getComputedStyle(h1).fontSize) : 0,
+                            tagline: tag?.textContent.trim() ?? "",
+                            tagColor: tag ? getComputedStyle(tag).color : "",
+                            tagBelow: box && tbox ? tbox.top >= box.bottom - 1 : false,
+                            tagSize: tag ? parseFloat(getComputedStyle(tag).fontSize) : 0,
+                        };
+                    })()`);
+                    check("hero h1 is the word MATCHA", hero.word === "MATCHA", hero.word);
+                    check(
+                        "hero word is visible, in --hero-heading #345c36",
+                        hero.wordWide && hero.wordColor === rgb("#345c36"),
+                        `${hero.wordColor}, visible ${hero.wordWide}`,
+                    );
+                    check(
+                        "hero word is giant and the tagline is smaller, under it",
+                        hero.wordSize >= 56 && hero.tagSize < hero.wordSize / 2 && hero.tagBelow,
+                        `word ${hero.wordSize}px, tagline ${hero.tagSize}px, below ${hero.tagBelow}`,
+                    );
+                    check("hero tagline is the approved copy", hero.tagline === HERO, hero.tagline);
+                    check(
+                        "hero tagline is --on-fill #1e3522",
+                        hero.tagColor === rgb("#1e3522"),
+                        hero.tagColor,
+                    );
                     const overflow = await page.run(
                         `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
                     );
@@ -1715,16 +1750,22 @@ const flows = {
                     body: await css("body", "backgroundColor"),
                     nav: await css("nav.cm-nav", "backgroundColor"),
                     hero: await css(".hero-band", "backgroundColor"),
-                    heroText: await css(".hero-band h1", "color"),
+                    heroWord: await css(".hero-band h1", "color"),
+                    heroTagline: await css(".hero-band .cm-hero-tagline", "color"),
                     footer: await css("footer.cm-footer", "backgroundColor"),
                 };
                 check("dark: body is #255b35", dark.body === rgb("#255b35"), dark.body);
                 check("dark: nav is #255b35", dark.nav === rgb("#255b35"), dark.nav);
                 check("dark: hero panel is #e289b3", dark.hero === rgb("#e289b3"), dark.hero);
                 check(
-                    "dark: hero text is #1e3522",
-                    dark.heroText === rgb("#1e3522"),
-                    dark.heroText,
+                    "dark: hero word is #345c36",
+                    dark.heroWord === rgb("#345c36"),
+                    dark.heroWord,
+                );
+                check(
+                    "dark: hero tagline is #1e3522",
+                    dark.heroTagline === rgb("#1e3522"),
+                    dark.heroTagline,
                 );
                 check("dark: footer is #1c472a", dark.footer === rgb("#1c472a"), dark.footer);
                 const toggleColor = await css(".cm-theme-toggle", "color");
