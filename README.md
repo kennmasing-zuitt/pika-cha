@@ -75,9 +75,11 @@ missing image; an existing image tag is never overwritten. Registry-check failur
 other than explicit absence abort publishing. PR Container CI builds and smokes
 the actual image without registry credentials.
 
-Before cutover: publish and verify the client `:1.0.0` and server
-`ghcr.io/kennmasing-zuitt/pika-cha-server:1.0.0`; pin both in the separately reviewed
-infra change. Verify HTTPS, `/api` routing, auth/catalog and deep links against the
+Before cutover: publish both release images, verify their exact semver tags and
+pin those verified tags in the separately reviewed infra change. Do not assume
+matching versions: the client starts at 1.0.0, while the server's existing 1.0.0
+baseline normally produces a first new patch release of 1.0.1. Verify HTTPS,
+`/api` routing, auth/catalog and deep links against the
 droplet before changing DNS. Keep Pages available for rollback. Only after the
 new origin is verified, remove the Pages custom domain and disable its workflow
 in GitHub; do not disable it as part of this packaging change.
