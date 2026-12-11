@@ -67,3 +67,26 @@ export const priceInvalid400 = { error: "Price must be a non-negative number" };
 
 // PATCH /products/:productId/update -> 200 (controllers/product.js updateProduct): no product in the body.
 export const updated200 = { success: true, message: "Product updated successfully" };
+
+// PATCH /products/:productId/archive and /activate -> 200 (controllers/product.js): no product in the body.
+export const archived200 = { success: true, message: "Product archived successfully" };
+export const alreadyArchived200 = {
+    message: "Product already archived",
+    archivedProduct: archivedProduct,
+};
+export const activated200 = { success: true, message: "Product activated successfully" };
+export const alreadyActive200 = {
+    message: "Product already active",
+    activateProduct: activeProducts[0],
+};
+// activate's 404 answers { message }, archive's answers { error } (notFoundError).
+export const activateNotFound404 = { message: "Product not found" };
+// archive / activate do not validate the id: a malformed one reaches Mongoose and the errorHandler answers 500.
+export const castError500 = {
+    error: {
+        message:
+            'Cast to ObjectId failed for value "abc" (type string) at path "_id" for model "Product"',
+        errorCode: "SERVER_ERROR",
+        details: null,
+    },
+};

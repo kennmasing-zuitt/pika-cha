@@ -2,7 +2,7 @@
     import { onMounted, ref } from "vue";
     import { useRouter } from "vue-router";
     import { messageOf } from "../../../lib/apiError.js";
-    import { listAll } from "../admin.api.js";
+    import { activateProduct, archiveProduct, listAll } from "../admin.api.js";
     import ProductForm from "../components/ProductForm.vue";
     import ProductTable from "../components/ProductTable.vue";
     import SavedBanner from "../components/SavedBanner.vue";
@@ -15,6 +15,10 @@
     const loadFailed = ref(false);
     const formOpen = ref(false);
     const savedName = ref("");
+    // Name of the product just deactivated (green banner, Figma "deactivated" frame).
+    const hiddenName = ref("");
+    // _id of the row with an archive/activate request in flight (one request per row).
+    const busyId = ref("");
     // The product being edited; null means the form is in create mode.
     const editing = ref(null);
 
@@ -45,12 +49,14 @@
 
     function openForm() {
         savedName.value = "";
+        hiddenName.value = "";
         editing.value = null;
         formOpen.value = true;
     }
 
     function openEdit(product) {
         savedName.value = "";
+        hiddenName.value = "";
         editing.value = product;
         formOpen.value = true;
     }
@@ -62,8 +68,35 @@
 
     async function onSaved(product) {
         closeForm();
+        hiddenName.value = "";
         savedName.value = product.name;
         await load(false);
+    }
+
+    // Archive an active product, activate an inactive one. The 200 body has no product,
+    // so the row follows the request that succeeded; no reload, no second list call.
+    async function onToggle(product) {
+        if (busyId.value === product._id) return;
+        const activate = product.isActive !== true;
+        busyId.value = product._id;
+        savedName.value = "";
+        hiddenName.value = "";
+        error.value = "";
+        try {
+            await (activate ? activateProduct(product._id) : archiveProduct(product._id));
+            products.value = products.value.map((p) =>
+                p._id === product._id ? { ...p, isActive: activate } : p,
+            );
+            if (!activate) hiddenName.value = product.name;
+        } catch (err) {
+            if (err?.response?.status === 403) {
+                await toShop();
+                return;
+            }
+            error.value = messageOf(err);
+        } finally {
+            busyId.value = "";
+        }
     }
 </script>
 
@@ -78,8 +111,15 @@
                 </button>
             </div>
             <SavedBanner v-if="savedName" :name="savedName" />
+            <SavedBanner v-else-if="hiddenName" :name="hiddenName" hidden />
             <p v-if="error" class="cm-error" role="alert">{{ error }}</p>
-            <ProductTable v-if="!loading && !loadFailed" :products="products" @edit="openEdit" />
+            <ProductTable
+                v-if="!loading && !loadFailed"
+                :products="products"
+                :busy-id="busyId"
+                @edit="openEdit"
+                @toggle="onToggle"
+            />
         </div>
         <ProductForm
             :open="formOpen"

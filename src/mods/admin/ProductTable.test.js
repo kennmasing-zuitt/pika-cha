@@ -45,6 +45,49 @@ describe("ProductTable", () => {
         expect(wrapper.emitted("edit")).toEqual([[allProducts[2]]]);
     });
 
+    it("has one switch per row, named Deactivate / Activate, checked when active", () => {
+        const wrapper = mount(ProductTable, { props: { products: allProducts } });
+        const switches = wrapper.findAll("tbody [role=switch]");
+        expect(switches).toHaveLength(allProducts.length);
+        expect(switches.map((s) => s.attributes("aria-label"))).toEqual([
+            `Deactivate ${allProducts[0].name}`,
+            `Deactivate ${allProducts[1].name}`,
+            `Activate ${allProducts[2].name}`,
+        ]);
+        expect(switches.map((s) => s.attributes("aria-checked"))).toEqual([
+            "true",
+            "true",
+            "false",
+        ]);
+        switches.forEach((s) => expect(s.attributes("type")).toBe("button"));
+    });
+
+    it("puts the switch after EDIT in the Actions cell", () => {
+        const wrapper = mount(ProductTable, { props: { products: allProducts } });
+        const kids = [...rows(wrapper)[0].find(".cm-admin-actions").element.children];
+        expect(kids.map((k) => k.className.split(" ")[0])).toEqual(["cm-admin-edit", "cm-switch"]);
+    });
+
+    it("a click on a switch emits toggle with that product", async () => {
+        const wrapper = mount(ProductTable, { props: { products: allProducts } });
+        await wrapper.findAll("[role=switch]")[2].trigger("click");
+        expect(wrapper.emitted("toggle")).toEqual([[allProducts[2]]]);
+    });
+
+    it("the row in flight is aria-disabled and its click emits nothing", async () => {
+        const wrapper = mount(ProductTable, {
+            props: { products: allProducts, busyId: allProducts[1]._id },
+        });
+        const switches = wrapper.findAll("[role=switch]");
+        expect(switches.map((s) => s.attributes("aria-disabled"))).toEqual([
+            undefined,
+            "true",
+            undefined,
+        ]);
+        await switches[1].trigger("click");
+        expect(wrapper.emitted("toggle")).toBeUndefined();
+    });
+
     it("has the five column headers and no row for no products", () => {
         const wrapper = mount(ProductTable, { props: { products: [] } });
         expect(wrapper.findAll("th").map((h) => h.text())).toEqual([
