@@ -1788,3 +1788,117 @@ body {
         gap: 64px;
     }
 }
+
+/* Checkout (ECA-25): CHECK OUT in the summary, and the order placed panel. Tokens only. */
+
+.cm-cart-checkout {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 16px;
+}
+
+.cm-order-placed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    align-items: center;
+    padding: 24px;
+    border-radius: var(--cm-radius-xl);
+    background: var(--secondary);
+    color: var(--on-fill);
+}
+
+.cm-order-placed-bowl {
+    display: block;
+    width: 160px;
+    height: 160px;
+    margin: 0 auto;
+    border-radius: var(--cm-radius-full);
+    object-fit: cover;
+}
+
+.cm-order-placed-title {
+    margin: 0;
+    font-size: 3rem;
+    line-height: 1;
+    color: var(--on-fill);
+}
+
+.cm-order-placed-text {
+    margin: 12px 0 24px;
+    font-size: 1.125rem;
+    font-weight: 300;
+    color: var(--on-fill);
+}
+
+.cm-order-placed-card {
+    padding: 16px 24px;
+    border-radius: var(--cm-radius-md);
+    background: var(--surface);
+    color: var(--text);
+}
+
+.cm-order-placed-lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cm-order-placed-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 0;
+}
+
+.cm-order-placed-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.cm-order-placed-amount,
+.cm-order-placed-total-value {
+    font-variant-numeric: tabular-nums;
+}
+
+.cm-order-placed-total {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 8px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.cm-order-placed-total-value {
+    font-size: 1.5rem;
+}
+
+.cm-order-placed-keep {
+    width: 100%;
+    margin-top: 24px;
+}
+
+@media (min-width: 992px) {
+    .cm-order-placed {
+        grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+        gap: 64px;
+        padding: 64px;
+    }
+
+    .cm-order-placed-bowl {
+        width: 100%;
+        height: auto;
+        max-width: 320px;
+        aspect-ratio: 1;
+    }
+
+    .cm-order-placed-title {
+        font-size: 6rem;
+    }
+
+    .cm-order-placed-keep {
+        width: auto;
+    }
+}

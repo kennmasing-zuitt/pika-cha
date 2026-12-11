@@ -8,6 +8,9 @@ import { api } from "../../api.js";
 import {
     cartEmptyList200,
     cartFloatTotal200,
+    cartNotFoundOnClear404,
+    checkedOut201,
+    noItemsToCheckout404,
     cartWithCents200,
     centsProducts,
     centsUpdatedUp200,
@@ -49,14 +52,14 @@ const products = {
     [`GET /products/${second._id}`]: { status: 200, data: second },
 };
 
-// With `hold`, a PATCH (or PUT) waits until release() is called; the other routes answer at once.
-async function open(routes, { hold = false } = {}) {
+// With `hold`, a PATCH (or PUT; `holdMethods` changes which) waits until release() is called; the other routes answer at once.
+async function open(routes, { hold = false, holdMethods = ["patch", "put"] } = {}) {
     const calls = [];
     const bodies = [];
     const inner = fakeAdapter(routes, calls);
     let release = () => {};
     api.defaults.adapter = async (config) => {
-        if (config.method === "patch" || config.method === "put") {
+        if (holdMethods.includes(config.method)) {
             bodies.push(config.data ? JSON.parse(config.data) : null);
             if (hold) await new Promise((resolve) => (release = resolve));
         }
@@ -800,6 +803,164 @@ describe("CartPage", () => {
         it("a cart with no lines (200, emptied) has no CLEAR CART", async () => {
             const { wrapper } = await open(cartOk(cartEmptyList200));
             expect(wrapper.find(".cm-cart-clear").exists()).toBe(false);
+        });
+    });
+
+    describe("checkout", () => {
+        const checkoutUrl = "POST /orders/checkout";
+        const clearUrl = "PUT /cart/clear-cart";
+        const checkoutButton = (w) => w.find("button.cm-cart-checkout");
+        const emptied = { "GET /cart/get-cart": { status: 200, data: cartEmptyList200 } };
+        const okRoutes = () => ({
+            ...cartOk(cartWithItems200),
+            ...products,
+            [checkoutUrl]: { status: 201, data: checkedOut201 },
+            [clearUrl]: { status: 200, data: cleared200 },
+        });
+        const count = (calls, url) => calls.filter((c) => c === url).length;
+        // The cart the fake server answers with once the order is placed.
+        const placeOrder = (routes) => Object.assign(routes, emptied);
+
+        it("CHECK OUT is in the summary, primary, and sends nothing until clicked", async () => {
+            const { wrapper, calls } = await open(okRoutes());
+            expect(checkoutButton(wrapper).exists()).toBe(true);
+            expect(checkoutButton(wrapper).classes()).toContain("btn-primary");
+            expect(count(calls, checkoutUrl)).toBe(0);
+        });
+
+        it("disables CHECK OUT, steppers, REMOVE and CLEAR CART while the POST runs", async () => {
+            const { wrapper } = await open(okRoutes(), { hold: true, holdMethods: ["post"] });
+            await checkoutButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(checkoutButton(wrapper).attributes("disabled")).toBeDefined();
+            expect(checkoutButton(wrapper).attributes("aria-busy")).toBe("true");
+            const others = wrapper.findAll(
+                ".cm-qty-btn, button.cm-cart-remove, button.cm-cart-clear",
+            );
+            expect(others.length).toBe(7);
+            for (const b of others) expect(b.attributes("disabled")).toBeDefined();
+            expect(wrapper.find(".cm-order-placed").exists()).toBe(false);
+        });
+
+        it("a second click and Enter while the POST runs send no second POST", async () => {
+            const routes = okRoutes();
+            const { wrapper, calls, bodies, release } = await open(routes, {
+                hold: true,
+                holdMethods: ["post"],
+            });
+            await checkoutButton(wrapper).trigger("click");
+            await checkoutButton(wrapper).trigger("click");
+            await checkoutButton(wrapper).trigger("keydown", { key: "Enter" });
+            await checkoutButton(wrapper).trigger("keyup", { key: "Enter" });
+            await flushPromises();
+            // The held adapter records before it waits: one entry = one request sent.
+            expect(bodies).toHaveLength(1);
+            placeOrder(routes);
+            release();
+            await flushPromises();
+            expect(count(calls, checkoutUrl)).toBe(1);
+            expect(count(calls, clearUrl)).toBe(1);
+        });
+
+        it("on 201 shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked", async () => {
+            const routes = okRoutes();
+            const { wrapper, calls } = await open(routes);
+            placeOrder(routes);
+            await checkoutButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(calls.slice(-3)).toEqual([checkoutUrl, clearUrl, "GET /cart/get-cart"]);
+            expect(wrapper.find("h1").text()).toBe("Order placed");
+            expect(wrapper.find(".cm-order-placed-text").text()).toBe(
+                "Thank you. Your matcha is on its way.",
+            );
+            expect(wrapper.findAll(".cm-order-placed-name").map((n) => n.text())).toEqual([
+                `${first.name} × 2`,
+                `${second.name} × 1`,
+            ]);
+            expect(wrapper.findAll(".cm-order-placed-amount").map((n) => n.text())).toEqual([
+                "$3,600.00",
+                "$1,200.00",
+            ]);
+            expect(wrapper.find(".cm-order-placed-total-value").text()).toBe("$4,800.00");
+            expect(wrapper.find(".cm-cart-row").exists()).toBe(false);
+            expect(wrapper.find(".cm-cart-summary").exists()).toBe(false);
+            expect(wrapper.text()).not.toContain("Your cart");
+            expect(useCartStore().count).toBe(0);
+        });
+
+        it("moves the focus to the ORDER PLACED heading", async () => {
+            const routes = okRoutes();
+            const { wrapper } = await open(routes);
+            placeOrder(routes);
+            await checkoutButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(document.activeElement).toBe(wrapper.find("h1").element);
+        });
+
+        it("KEEP SHOPPING on the placed page goes to /", async () => {
+            const routes = okRoutes();
+            const { wrapper } = await open(routes);
+            placeOrder(routes);
+            await checkoutButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".cm-order-placed a").attributes("href")).toBe("/");
+        });
+
+        it("a failing clear still shows ORDER PLACED, reloads the cart, and sends one POST", async () => {
+            const routes = okRoutes();
+            routes[clearUrl] = { status: 500, data: serverError };
+            const { wrapper, calls } = await open(routes);
+            await checkoutButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(wrapper.find("h1").text()).toBe("Order placed");
+            expect(wrapper.find(".cm-order-placed-total-value").text()).toBe("$4,800.00");
+            expect(calls.slice(-3)).toEqual([checkoutUrl, clearUrl, "GET /cart/get-cart"]);
+            expect(count(calls, checkoutUrl)).toBe(1);
+            expect(wrapper.find("[role=alert]").exists()).toBe(false);
+        });
+
+        it.each([
+            ["No Items to Checkout.", noItemsToCheckout404],
+            ["Cart not found.", cartNotFoundOnClear404],
+        ])("404 %s shows the server message and no placed state", async (text, data) => {
+            const routes = okRoutes();
+            routes[checkoutUrl] = { status: 404, data };
+            const { wrapper, calls } = await open(routes);
+            placeOrder(routes);
+            await checkoutButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(wrapper.find("[role=alert]").text()).toBe(text);
+            expect(wrapper.find(".cm-order-placed").exists()).toBe(false);
+            expect(count(calls, clearUrl)).toBe(0);
+            // The server says the cart is empty, so the page shows the empty state under the message.
+            expect(wrapper.find(".cm-cart-empty").exists()).toBe(true);
+        });
+
+        it("a 500 keeps the rows and TOTAL, shows the message, and CHECK OUT works again", async () => {
+            const routes = okRoutes();
+            routes[checkoutUrl] = { status: 500, data: serverError };
+            const { wrapper } = await open(routes);
+            await checkoutButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(wrapper.find("[role=alert]").text()).toBe("Internal Server Error");
+            expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+            expect(wrapper.find(".cm-cart-summary-total-value").text()).toBe("$4,800.00");
+            expect(wrapper.find(".cm-order-placed").exists()).toBe(false);
+            expect(checkoutButton(wrapper).attributes("disabled")).toBeUndefined();
+        });
+
+        it("coming back to /cart after an order shows the empty cart", async () => {
+            const routes = okRoutes();
+            const { wrapper } = await open(routes);
+            placeOrder(routes);
+            await checkoutButton(wrapper).trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".cm-order-placed").exists()).toBe(true);
+            wrapper.unmount();
+            const again = mount(CartPage, { global: { plugins: [wrapper.vm.$router] } });
+            await flushPromises();
+            expect(again.find(".cm-order-placed").exists()).toBe(false);
+            expect(again.find(".cm-cart-empty-title").text()).toBe("Nothing in the bowl yet");
         });
     });
 });

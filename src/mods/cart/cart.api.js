@@ -43,3 +43,11 @@ export async function clearCartRequest() {
     const { data } = await api.put("/cart/clear-cart");
     return data;
 }
+
+// POST /orders/checkout (no body) -> 201 { message: "Ordered Successfully" } (no order body). The order
+// copies the cart lines and totalPrice; the server does NOT empty the cart. 404 { message: "Cart not
+// found." } or { message: "No Items to Checkout." } | 403 for admins.
+export async function checkoutRequest() {
+    const { data } = await api.post("/orders/checkout");
+    return data;
+}

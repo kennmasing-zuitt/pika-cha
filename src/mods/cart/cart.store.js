@@ -5,6 +5,7 @@ import { lineSubtotal } from "../../lib/money.js";
 import { useAuthStore } from "../auth/auth.store.js";
 import {
     addToCart,
+    checkoutRequest,
     clearCartRequest,
     getCart,
     removeFromCart,
@@ -25,6 +26,10 @@ export const useCartStore = defineStore("cart", () => {
     // clearing: the clear-cart request is running. clearError: server message of its last failure.
     const clearing = ref(false);
     const clearError = ref("");
+    // checkingOut: the checkout transaction (POST, clear, reload) is running. checkoutError: server message
+    // of its last failure.
+    const checkingOut = ref(false);
+    const checkoutError = ref("");
 
     // Total quantity over all lines. No cart (404) counts 0.
     const count = computed(() =>
@@ -40,6 +45,8 @@ export const useCartStore = defineStore("cart", () => {
         rowErrors.value = {};
         clearing.value = false;
         clearError.value = "";
+        checkingOut.value = false;
+        checkoutError.value = "";
     }
 
     // 404 = empty cart. Any other error keeps the cart we already have.
@@ -75,7 +82,7 @@ export const useCartStore = defineStore("cart", () => {
     // On an error the old cart stays and the message goes under that line.
     async function setQuantity(productId, newQuantity) {
         if (!Number.isInteger(newQuantity) || newQuantity < 1) return false;
-        if (updating.value) return false;
+        if (updating.value || checkingOut.value) return false;
         updating.value = productId;
         try {
             const body = await updateCartQuantity({ productId, newQuantity });
@@ -97,7 +104,7 @@ export const useCartStore = defineStore("cart", () => {
     // runs inside the same busy window, like setQuantity. On an error the old cart stays and the
     // message goes under that line.
     async function remove(productId) {
-        if (updating.value) return false;
+        if (updating.value || checkingOut.value) return false;
         updating.value = productId;
         try {
             const body = await removeFromCart(productId);
@@ -120,7 +127,7 @@ export const useCartStore = defineStore("cart", () => {
     // error. load() runs inside the same busy window so the count follows the server. On any other
     // error the old cart stays and the message goes to clearError.
     async function emptyCart() {
-        if (clearing.value || updating.value) return false;
+        if (clearing.value || updating.value || checkingOut.value) return false;
         clearing.value = true;
         clearError.value = "";
         try {
@@ -138,6 +145,43 @@ export const useCartStore = defineStore("cart", () => {
             return false;
         } finally {
             clearing.value = false;
+        }
+    }
+
+    // Checkout: one transaction, owned here so no remount can start a second one. The POST is sent once.
+    // After a 201 the order exists: the cart is cleared once (a failing clear is swallowed, the order is
+    // still placed) and reloaded, and checkout is never sent again. Returns { ok: true, order } where order
+    // is the cart as it was when CHECK OUT was clicked, or { ok: false } with checkoutError set. A 404 means
+    // the server has nothing to check out: the cart is reloaded to match. Other errors keep the old cart.
+    async function checkout() {
+        const lines = cart.value?.cartItems ?? [];
+        if (checkingOut.value || clearing.value || updating.value || lines.length === 0) {
+            return { ok: false };
+        }
+        checkingOut.value = true;
+        checkoutError.value = "";
+        // Plain copy (JSON data): the cart ref changes after the clear, the order must not.
+        const order = JSON.parse(
+            JSON.stringify({ cartItems: lines, totalPrice: cart.value?.totalPrice ?? 0 }),
+        );
+        try {
+            try {
+                await checkoutRequest();
+            } catch (err) {
+                checkoutError.value = messageOf(err);
+                if (err?.response?.status === 404) await load();
+                return { ok: false };
+            }
+            try {
+                const body = await clearCartRequest();
+                cart.value = body?.cart ?? null;
+            } catch (err) {
+                if (err?.response?.status === 404) cart.value = null;
+            }
+            await load();
+            return { ok: true, order };
+        } finally {
+            checkingOut.value = false;
         }
     }
 
@@ -162,11 +206,14 @@ export const useCartStore = defineStore("cart", () => {
         rowErrors,
         clearing,
         clearError,
+        checkingOut,
+        checkoutError,
         load,
         add,
         setQuantity,
         remove,
         emptyCart,
+        checkout,
         clear,
     };
 });

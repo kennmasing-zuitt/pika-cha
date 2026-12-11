@@ -270,7 +270,8 @@ async function watchNetwork(state) {
 // A second DevTools connection that can PAUSE the page's PATCH requests (CDP Fetch.enable), so a
 // flow can look at the screen while a request is truly in flight. Preflights and everything else
 // that matches the pattern are continued at once; only a request with `method` (PATCH, or PUT for
-// clear-cart) is held while hold() is on.
+// clear-cart, POST for checkout) is held while hold() is on, or failed at the network level (CDP
+// Fetch.failRequest, the server never sees it) while fail() is on.
 async function pausePatches(state, urlPattern, method = "PATCH") {
     const list = await (await fetch(`http://127.0.0.1:${state.chrome.port}/json/list`)).json();
     const target = list.find((t) => t.type === "page");
@@ -281,6 +282,7 @@ async function pausePatches(state, urlPattern, method = "PATCH") {
     });
     let nextId = 0;
     let holding = false;
+    let failing = false;
     const held = [];
     const send = (method, params = {}) => {
         ws.send(JSON.stringify({ id: ++nextId, method, params }));
@@ -289,13 +291,19 @@ async function pausePatches(state, urlPattern, method = "PATCH") {
         const msg = JSON.parse(event.data);
         if (msg.method !== "Fetch.requestPaused") return;
         const { requestId, request } = msg.params;
-        if (holding && request.method === method) held.push(requestId);
+        if (failing && request.method === method) {
+            send("Fetch.failRequest", { requestId, errorReason: "Failed" });
+        } else if (holding && request.method === method) held.push(requestId);
         else send("Fetch.continueRequest", { requestId });
     };
     send("Fetch.enable", { patterns: [{ urlPattern, requestStage: "Request" }] });
     return {
         hold() {
             holding = true;
+        },
+        // Every matching request now fails with a network error until close().
+        fail() {
+            failing = true;
         },
         // Resolves once a request is paused (not just sent): that is the "request is running" state.
         async paused(ms = 10000) {
@@ -313,6 +321,7 @@ async function pausePatches(state, urlPattern, method = "PATCH") {
         close() {
             try {
                 holding = false;
+                failing = false;
                 for (const requestId of held.splice(0)) {
                     send("Fetch.continueRequest", { requestId });
                 }
@@ -3685,7 +3694,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Unavailable` for the unknown line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; the unknown line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Unavailable` for the unknown line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; the unknown line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared. Checkout (ECA-25): POST /orders/checkout answers 403 for the admin, 404 `No Items to Checkout.` for a cart with no lines and 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 (0 orders) for the fresh shopper; the summary has a primary CHECK OUT between TOTAL and CLEAR CART; with the cart emptied behind the page CHECK OUT shows the server message and no ORDER PLACED; with A x2 and B x1 and the POST held (CDP Fetch) CHECK OUT, steppers, REMOVE and CLEAR CART are disabled, a second click and Enter send nothing, and after release there is exactly one POST (201), one PUT /cart/clear-cart (200), then GET /cart/get-cart; GET /orders/my-orders goes 0 -> 1 with the cart as clicked, the cart is empty and the badge gone; the same /cart route shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked, KEEP SHOPPING to /, Sakura panel and Surface card tokens, bowl beside the text at 1440 and above it at 390; back on /cart is the empty state; at 1440 light a shopper whose PUT clear-cart fails (CDP Fetch.failRequest) still sees ORDER PLACED, one POST, one PUT, a reload of the cart and no second POST after 3 s; shots cart-checkout, cart-order-placed and cart-order-placed-clear-failed.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -5861,6 +5870,534 @@ const flows = {
                                 c6.badge === null,
                             JSON.stringify({ empty: c6.empty, badge: c6.badge }),
                         );
+                    }
+
+                    {
+                        // ---- ECA-25: CHECK OUT places one order, empties the cart, shows ORDER PLACED ----
+                        // The ECA-24 steps left the cart empty (200, cartItems []).
+                        const checkoutUrl = `${base}/orders/checkout`;
+                        const clearUrl = `${base}/cart/clear-cart`;
+                        const getUrl = `${base}/cart/get-cart`;
+                        const real = (from) =>
+                            net.requests.slice(from).filter((r) => r.type !== "Preflight");
+                        const postsSince = (from) =>
+                            real(from).filter((r) => r.method === "POST" && r.url === checkoutUrl);
+                        const putsSince = (from) =>
+                            real(from).filter((r) => r.method === "PUT" && r.url === clearUrl);
+                        const answersOf = (from, url) =>
+                            net.responses
+                                .slice(from)
+                                .filter((r) => r.type !== "Preflight" && r.url === url)
+                                .map((r) => r.status);
+                        const apiCall = async (token, method, path) => {
+                            const res = await fetch(`${base}${path}`, {
+                                method,
+                                headers: as(token),
+                            });
+                            let body = null;
+                            try {
+                                body = await res.json();
+                            } catch {
+                                // no body
+                            }
+                            return { status: res.status, body };
+                        };
+                        const myOrders = async (token) => {
+                            const got = await apiCall(token, "GET", "/orders/my-orders");
+                            return {
+                                status: got.status,
+                                message: got.body?.message ?? null,
+                                orders: got.status === 200 ? got.body.orders : [],
+                            };
+                        };
+                        const cartOf = async (token) => {
+                            const got = await apiCall(token, "GET", "/cart/get-cart");
+                            return {
+                                status: got.status,
+                                cart: got.status === 200 ? got.body.cart : null,
+                            };
+                        };
+                        const addTo = async (token, p, quantity) =>
+                            (
+                                await fetch(`${base}/cart/add-to-cart`, {
+                                    method: "POST",
+                                    headers: as(token),
+                                    body: JSON.stringify({
+                                        productId: p._id,
+                                        quantity,
+                                        subtotal: cents(quantity * p.price),
+                                    }),
+                                })
+                            ).status;
+                        const newShopper = async (tag) => {
+                            const who = {
+                                email: `verify-cart-${mark}-${theme}-${tag}@example.com`,
+                                password: randomBytes(9).toString("hex"),
+                            };
+                            const made = await fetch(`${base}/users/register`, {
+                                method: "POST",
+                                headers: JSON_HEADERS,
+                                body: JSON.stringify({
+                                    firstName: "Verify",
+                                    lastName: "Checkout",
+                                    email: who.email,
+                                    mobileNo: `09${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`,
+                                    password: who.password,
+                                }),
+                            });
+                            const login = await loginToken(who);
+                            return { registered: made.status, token: login.token };
+                        };
+                        const namesLoaded = () =>
+                            page.until(
+                                `[...document.querySelectorAll(".cm-cart-name")].every((el) => el.textContent.trim())`,
+                                "the product names",
+                                10000,
+                            );
+                        const nameOf = (id) => (id === product._id ? product.name : productB.name);
+                        const co = () =>
+                            page.run(`(() => {
+                                const q = (s) => document.querySelector(s);
+                                const r = (el) => {
+                                    if (!el) return null;
+                                    const b = el.getBoundingClientRect();
+                                    return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height };
+                                };
+                                const probe = (prop, name) => {
+                                    const d = document.createElement("div");
+                                    d.style[prop] = "var(--" + name + ")";
+                                    document.body.appendChild(d);
+                                    const v = getComputedStyle(d)[prop];
+                                    d.remove();
+                                    return v;
+                                };
+                                const text = (el, s) => el.querySelector(s)?.textContent.trim() ?? null;
+                                const btn = q(".cm-cart-checkout");
+                                const sum = q(".cm-cart-summary");
+                                const placed = q(".cm-order-placed");
+                                const h1 = placed ? placed.querySelector("h1") : null;
+                                const keep = placed ? placed.querySelector("a.btn-primary") : null;
+                                const bowl = placed ? placed.querySelector(".cm-order-placed-bowl") : null;
+                                const body = placed ? placed.querySelector(".cm-order-placed-body") : null;
+                                const card = placed ? placed.querySelector(".cm-order-placed-card") : null;
+                                const amount = placed ? placed.querySelector(".cm-order-placed-amount") : null;
+                                const rule = placed ? placed.querySelector(".cm-order-placed-total") : null;
+                                return {
+                                    overflow: document.documentElement.scrollWidth - window.innerWidth,
+                                    path: location.pathname,
+                                    badge: q(".cm-nav .cm-cart-count")?.textContent.trim() ?? null,
+                                    alert: q(".cm-cart-page .cm-error")?.textContent.trim() ?? null,
+                                    rows: document.querySelectorAll(".cm-cart-row").length,
+                                    h1: q("h1")?.textContent.trim() ?? null,
+                                    emptyTitle: q(".cm-cart-empty-title")?.textContent.trim() ?? null,
+                                    emptyText: q(".cm-cart-empty-text")?.textContent.trim() ?? null,
+                                    summary: !!sum,
+                                    summaryRect: r(sum),
+                                    summaryOrder: sum ? [...sum.children].map((c) => [...c.classList].filter((k) => k.startsWith("cm-")).pop()) : null,
+                                    controls: [...document.querySelectorAll(".cm-qty-btn, .cm-cart-remove, .cm-cart-clear, .cm-cart-checkout")].map((b) => b.disabled),
+                                    button: btn ? {
+                                        text: btn.textContent.trim(),
+                                        upper: getComputedStyle(btn).textTransform,
+                                        rect: r(btn),
+                                        primary: btn.classList.contains("btn-primary"),
+                                        disabled: btn.disabled,
+                                        busy: btn.getAttribute("aria-busy"),
+                                        inSummary: !!sum && sum.contains(btn),
+                                        bg: getComputedStyle(btn).backgroundColor,
+                                    } : null,
+                                    placed: placed ? {
+                                        title: h1.textContent.trim(),
+                                        titleColor: getComputedStyle(h1).color,
+                                        text: text(placed, ".cm-order-placed-text"),
+                                        lines: [...placed.querySelectorAll(".cm-order-placed-line")].map((li) => [text(li, ".cm-order-placed-name"), text(li, ".cm-order-placed-amount")]),
+                                        total: text(placed, ".cm-order-placed-total-value"),
+                                        totalLabel: text(placed, ".cm-order-placed-total .label"),
+                                        focusOnTitle: document.activeElement === h1,
+                                        keep: { text: keep.textContent.trim(), href: keep.getAttribute("href"), rect: r(keep), primary: keep.classList.contains("btn-primary") },
+                                        bowl: { rect: r(bowl), alt: bowl.getAttribute("alt"), loaded: bowl.complete && bowl.naturalWidth > 0 },
+                                        body: r(body),
+                                        panel: r(placed),
+                                        card: r(card),
+                                        panelBg: getComputedStyle(placed).backgroundColor,
+                                        panelRadius: getComputedStyle(placed).borderTopLeftRadius,
+                                        panelColor: getComputedStyle(placed).color,
+                                        cardBg: getComputedStyle(card).backgroundColor,
+                                        cardRadius: getComputedStyle(card).borderTopLeftRadius,
+                                        amountFigures: getComputedStyle(amount).fontVariantNumeric,
+                                        ruleWidth: getComputedStyle(rule).borderTopWidth,
+                                        tokens: {
+                                            secondary: probe("backgroundColor", "secondary"),
+                                            surface: probe("backgroundColor", "surface"),
+                                            onFill: probe("color", "on-fill"),
+                                            xl: probe("borderTopLeftRadius", "cm-radius-xl"),
+                                            md: probe("borderTopLeftRadius", "cm-radius-md"),
+                                        },
+                                    } : null,
+                                };
+                            })()`);
+                        const press = () =>
+                            page.run(`document.querySelector(".cm-cart-checkout").click()`);
+                        let v;
+
+                        // --- API contract first ---
+                        const adminOut = await apiCall(adminAuth.token, "POST", "/orders/checkout");
+                        const emptyOut = await apiCall(
+                            shopperAuth.token,
+                            "POST",
+                            "/orders/checkout",
+                        );
+                        const ghost = await newShopper("ghost");
+                        const ghostOut = await apiCall(ghost.token, "POST", "/orders/checkout");
+                        const none = await myOrders(shopperAuth.token);
+                        check(
+                            "ECA-25 API: POST /orders/checkout is 403 `Action Forbidden` for the seed admin, 404 `No Items to Checkout.` for a cart with no lines, 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 `No orders found` (0 orders) for the fresh shopper",
+                            adminOut.status === 403 &&
+                                adminOut.body?.message === "Action Forbidden" &&
+                                emptyOut.status === 404 &&
+                                emptyOut.body?.message === "No Items to Checkout." &&
+                                ghost.registered === 201 &&
+                                ghostOut.status === 404 &&
+                                ghostOut.body?.message === "Cart not found." &&
+                                none.status === 404 &&
+                                none.message === "No orders found",
+                            JSON.stringify({
+                                admin: adminOut.status,
+                                emptyCart: emptyOut.body?.message,
+                                noCart: ghostOut.body?.message,
+                                orders: none.message,
+                            }),
+                        );
+
+                        // --- CHECK OUT in the summary ---
+                        const fillCart = async (token) => [
+                            await addTo(token, product, 2),
+                            await addTo(token, productB, 1),
+                        ];
+                        const filled = await fillCart(shopperAuth.token);
+                        await open("/cart", ".cm-cart-row");
+                        await namesLoaded();
+                        v = await co();
+                        check(
+                            "ECA-25: A x2 and B x1 are added (201); the summary has a primary CHECK OUT button (52px, full width of the card, uppercase) between TOTAL and CLEAR CART, enabled",
+                            filled.every((s) => s === 201) &&
+                                v.button?.text.toLowerCase() === "check out" &&
+                                v.button.primary &&
+                                v.button.inSummary &&
+                                v.button.rect.h >= 44 &&
+                                v.button.rect.w >= v.summaryRect.w - 52 &&
+                                v.button.upper === "uppercase" &&
+                                !v.button.disabled &&
+                                v.summaryOrder.indexOf("cm-cart-summary-total") <
+                                    v.summaryOrder.indexOf("cm-cart-checkout") &&
+                                v.summaryOrder.indexOf("cm-cart-checkout") <
+                                    v.summaryOrder.indexOf("cm-cart-clear") &&
+                                v.badge === "3",
+                            JSON.stringify({
+                                added: filled,
+                                button: v.button?.rect,
+                                order: v.summaryOrder,
+                            }),
+                        );
+                        screenshots.push(
+                            await shot(`cart-checkout-${theme}-${width}`, { full: true }),
+                        );
+
+                        // --- 404: the cart was emptied behind the page's back ---
+                        const mark0 = net.requests.length;
+                        const clearedBehind = await apiCall(
+                            shopperAuth.token,
+                            "PUT",
+                            "/cart/clear-cart",
+                        );
+                        await press();
+                        await page.until(
+                            `!!document.querySelector(".cm-cart-page .cm-error")`,
+                            "the server message",
+                            10000,
+                        );
+                        await sleep(300);
+                        v = await co();
+                        const noneYet = await myOrders(shopperAuth.token);
+                        check(
+                            "ECA-25 AC8: with the cart emptied through the API, CHECK OUT shows the server's `No Items to Checkout.` in an alert, no ORDER PLACED, exactly one POST answered 404, no PUT; GET /orders/my-orders is still 0",
+                            clearedBehind.status === 200 &&
+                                v.alert === "No Items to Checkout." &&
+                                v.placed === null &&
+                                postsSince(mark0).length === 1 &&
+                                answersOf(mark0, checkoutUrl).join() === "404" &&
+                                putsSince(mark0).length === 0 &&
+                                noneYet.status === 404,
+                            JSON.stringify({
+                                alert: v.alert,
+                                posts: postsSince(mark0).length,
+                                answers: answersOf(mark0, checkoutUrl),
+                                orders: noneYet.status,
+                            }),
+                        );
+                        await fillCart(shopperAuth.token);
+                        await open("/cart", ".cm-cart-row");
+                        await namesLoaded();
+
+                        // --- one order: POST held, second click and Enter, release ---
+                        const before = await cartOf(shopperAuth.token);
+                        const ordersBefore = await myOrders(shopperAuth.token);
+                        const postPauser = await pausePatches(
+                            state,
+                            `${base}/orders/checkout*`,
+                            "POST",
+                        );
+                        const mark1 = net.requests.length;
+                        try {
+                            postPauser.hold();
+                            await press();
+                            await postPauser.paused();
+                            await sleep(300);
+                            const busy = await co();
+                            await page.run(`(() => {
+                                const b = document.querySelector(".cm-cart-checkout");
+                                b.click();
+                                b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+                                b.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
+                            })()`);
+                            await sleep(400);
+                            check(
+                                "ECA-25 AC3/AC6: while the POST is paused CHECK OUT, every stepper button, REMOVE and CLEAR CART are disabled (aria-busy on CHECK OUT), the page still shows the rows and badge 3, no ORDER PLACED, no PUT and no GET /cart/get-cart yet; a second click and Enter send no second POST",
+                                busy.controls.length === 8 &&
+                                    busy.controls.every(Boolean) &&
+                                    busy.button.busy === "true" &&
+                                    busy.rows === 2 &&
+                                    busy.badge === "3" &&
+                                    busy.placed === null &&
+                                    putsSince(mark1).length === 0 &&
+                                    real(mark1).filter((r) => r.url === getUrl).length === 0 &&
+                                    postsSince(mark1).length === 1,
+                                JSON.stringify({
+                                    controls: busy.controls,
+                                    busy: busy.button?.busy,
+                                    posts: postsSince(mark1).length,
+                                }),
+                            );
+                            postPauser.release();
+                            await page.until(
+                                `!!document.querySelector(".cm-order-placed")`,
+                                "ORDER PLACED",
+                                10000,
+                            );
+                            await sleep(600);
+                        } finally {
+                            postPauser.close();
+                        }
+                        v = await co();
+                        const seq1 = real(mark1)
+                            .filter(
+                                (r) =>
+                                    (r.method === "POST" && r.url === checkoutUrl) ||
+                                    (r.method === "PUT" && r.url === clearUrl) ||
+                                    (r.method === "GET" && r.url === getUrl),
+                            )
+                            .map((r) => `${r.method} ${r.url.replace(base, "")}`);
+                        const ordersAfter = await myOrders(shopperAuth.token);
+                        const afterCart = await cartOf(shopperAuth.token);
+                        const last = ordersAfter.orders.at(-1);
+                        check(
+                            "ECA-25 AC1/AC6/AC7: exactly one POST /orders/checkout (201), then exactly one PUT /cart/clear-cart (200), then GET /cart/get-cart, in that order",
+                            postsSince(mark1).length === 1 &&
+                                answersOf(mark1, checkoutUrl).join() === "201" &&
+                                putsSince(mark1).length === 1 &&
+                                answersOf(mark1, clearUrl).join() === "200" &&
+                                seq1.slice(0, 3).join(" | ") ===
+                                    "POST /orders/checkout | PUT /cart/clear-cart | GET /cart/get-cart",
+                            JSON.stringify(seq1),
+                        );
+                        check(
+                            "ECA-25 AC1: GET /orders/my-orders count went from 0 to 1 (+1 exactly); the order's totalPrice and lines are the cart as it was before CHECK OUT",
+                            ordersBefore.orders.length === 0 &&
+                                ordersAfter.status === 200 &&
+                                ordersAfter.orders.length === ordersBefore.orders.length + 1 &&
+                                last.totalPrice === before.cart.totalPrice &&
+                                last.productsOrdered.length === before.cart.cartItems.length &&
+                                last.productsOrdered.every(
+                                    (l, i) =>
+                                        l.productId === before.cart.cartItems[i].productId &&
+                                        l.quantity === before.cart.cartItems[i].quantity,
+                                ),
+                            JSON.stringify({
+                                before: ordersBefore.orders.length,
+                                after: ordersAfter.orders.length,
+                                total: last?.totalPrice,
+                            }),
+                        );
+                        check(
+                            "ECA-25 AC2: GET /cart/get-cart is 200 with cartItems [] and totalPrice 0 (or 404) after the order; the navbar badge is gone",
+                            ((afterCart.status === 200 &&
+                                afterCart.cart.cartItems.length === 0 &&
+                                afterCart.cart.totalPrice === 0) ||
+                                afterCart.status === 404) &&
+                                v.badge === null,
+                            JSON.stringify({ status: afterCart.status, badge: v.badge }),
+                        );
+                        const expectLines = before.cart.cartItems.map((i) => [
+                            `${nameOf(i.productId)} × ${i.quantity}`,
+                            usd.format(i.subtotal),
+                        ]);
+                        check(
+                            "ECA-25 AC4/AC8: the same /cart route shows ORDER PLACED with `Thank you. Your matcha is on its way.`, the ordered lines `<name> × <n>` + subtotal and TOTAL from the cart as it was clicked (equal to GET /cart/get-cart before), no YOUR CART rows or summary, focus on the heading, no alert",
+                            v.path === "/cart" &&
+                                v.placed?.title.toLowerCase() === "order placed" &&
+                                v.placed.text === "Thank you. Your matcha is on its way." &&
+                                JSON.stringify(v.placed.lines) === JSON.stringify(expectLines) &&
+                                v.placed.total === usd.format(before.cart.totalPrice) &&
+                                v.placed.totalLabel.toLowerCase() === "total" &&
+                                v.rows === 0 &&
+                                !v.summary &&
+                                v.placed.focusOnTitle &&
+                                v.alert === null,
+                            JSON.stringify({
+                                title: v.placed?.title,
+                                lines: v.placed?.lines,
+                                total: v.placed?.total,
+                            }),
+                        );
+                        const P = v.placed;
+                        const wide = width >= 992;
+                        check(
+                            "ECA-25 AC5: ORDER PLACED matches Figma 20:5308 / 20:5351: Sakura panel (theme token) with XL radius and On-fill text, Surface lines card with a Border rule above TOTAL, tabular figures, KEEP SHOPPING primary (/, 44px+); bowl beside the text at 1440 and above it at 390; no sideways scroll",
+                            P &&
+                                P.panelBg === P.tokens.secondary &&
+                                P.panelRadius === P.tokens.xl &&
+                                P.titleColor === P.tokens.onFill &&
+                                P.panelColor === P.tokens.onFill &&
+                                P.cardBg === P.tokens.surface &&
+                                P.cardRadius === P.tokens.md &&
+                                P.ruleWidth === "1px" &&
+                                /tabular-nums/.test(P.amountFigures) &&
+                                P.keep.primary &&
+                                P.keep.href === "/" &&
+                                P.keep.text.toLowerCase() === "keep shopping" &&
+                                P.keep.rect.h >= 44 &&
+                                P.bowl.alt === "" &&
+                                P.bowl.loaded &&
+                                (wide
+                                    ? P.bowl.rect.r <= P.body.l + 1 && P.keep.rect.w < P.card.w
+                                    : P.bowl.rect.b <= P.body.t + 1 &&
+                                      P.keep.rect.w >= P.card.w - 2) &&
+                                v.overflow <= 0,
+                            JSON.stringify({
+                                panelBg: P?.panelBg,
+                                panelRadius: P?.panelRadius,
+                                bowl: P?.bowl.rect,
+                                body: P?.body,
+                                keep: P?.keep.rect,
+                                card: P?.card,
+                                overflow: v.overflow,
+                            }),
+                        );
+                        screenshots.push(
+                            await shot(`cart-order-placed-${theme}-${width}`, { full: true }),
+                        );
+
+                        // --- KEEP SHOPPING, then back to the cart ---
+                        await page.run(
+                            `document.querySelector(".cm-order-placed a.btn-primary").click()`,
+                        );
+                        await page.until(
+                            `location.pathname === "/"`,
+                            "KEEP SHOPPING to go home",
+                            10000,
+                        );
+                        await settle(page);
+                        const home = await co();
+                        await page.run(`document.querySelector('.cm-nav a[href="/cart"]').click()`);
+                        await page.until(
+                            `location.pathname === "/cart" && !!document.querySelector(".cm-cart-empty")`,
+                            "the empty cart",
+                            10000,
+                        );
+                        await settle(page);
+                        v = await co();
+                        check(
+                            "ECA-25 AC2/AC8: KEEP SHOPPING goes to /; opening the cart again shows `Nothing in the bowl yet` / `Your cart is empty.` (no placed state, no rows, no summary, no badge)",
+                            home.path === "/" &&
+                                v.path === "/cart" &&
+                                v.placed === null &&
+                                v.emptyTitle === "Nothing in the bowl yet" &&
+                                v.emptyText === "Your cart is empty." &&
+                                v.rows === 0 &&
+                                !v.summary &&
+                                v.badge === null,
+                            JSON.stringify({
+                                home: home.path,
+                                empty: v.emptyTitle,
+                                badge: v.badge,
+                            }),
+                        );
+
+                        // --- the clear fails after a good order (1440 light only, its own shopper) ---
+                        if (theme === "light" && width >= 1440) {
+                            const f = await newShopper("failclear");
+                            const filledF = await fillCart(f.token);
+                            await page.run(`localStorage.setItem("token", ${q(f.token)})`);
+                            await open("/cart", ".cm-cart-row");
+                            await namesLoaded();
+                            const beforeF = await cartOf(f.token);
+                            const ordersF0 = await myOrders(f.token);
+                            const putFail = await pausePatches(state, `${clearUrl}*`, "PUT");
+                            const markF = net.requests.length;
+                            try {
+                                putFail.fail();
+                                await press();
+                                await page.until(
+                                    `!!document.querySelector(".cm-order-placed")`,
+                                    "ORDER PLACED after the failed clear",
+                                    10000,
+                                );
+                                await sleep(3000);
+                            } finally {
+                                putFail.close();
+                            }
+                            v = await co();
+                            const ordersF1 = await myOrders(f.token);
+                            const afterF = await cartOf(f.token);
+                            const seq = real(markF)
+                                .filter(
+                                    (r) =>
+                                        (r.method === "POST" && r.url === checkoutUrl) ||
+                                        (r.method === "PUT" && r.url === clearUrl) ||
+                                        (r.method === "GET" && r.url === getUrl),
+                                )
+                                .map((r) => `${r.method} ${r.url.replace(base, "")}`);
+                            check(
+                                "ECA-25 AC7: with the clear request failed at the network level the page still shows ORDER PLACED with the ordered lines and TOTAL; exactly one POST (201), one PUT attempt, a GET /cart/get-cart after it (the cart is reloaded), and no second POST after 3 s",
+                                filledF.every((s) => s === 201) &&
+                                    v.placed?.title.toLowerCase() === "order placed" &&
+                                    v.placed.total === usd.format(beforeF.cart.totalPrice) &&
+                                    v.placed.lines.length === 2 &&
+                                    postsSince(markF).length === 1 &&
+                                    answersOf(markF, checkoutUrl).join() === "201" &&
+                                    putsSince(markF).length === 1 &&
+                                    seq.join(" | ") ===
+                                        "POST /orders/checkout | PUT /cart/clear-cart | GET /cart/get-cart",
+                                JSON.stringify(seq),
+                            );
+                            check(
+                                "ECA-25 AC7: the order exists once (GET /orders/my-orders 0 -> 1); the clear never reached the server, so the reloaded cart still has its 2 lines and the badge shows the server's 3",
+                                ordersF0.orders.length === 0 &&
+                                    ordersF1.orders.length === 1 &&
+                                    afterF.status === 200 &&
+                                    afterF.cart.cartItems.length === 2 &&
+                                    v.badge === "3",
+                                JSON.stringify({
+                                    orders: ordersF1.orders.length,
+                                    lines: afterF.cart?.cartItems?.length,
+                                    badge: v.badge,
+                                }),
+                            );
+                            screenshots.push(
+                                await shot(`cart-order-placed-clear-failed-${theme}-${width}`, {
+                                    full: true,
+                                }),
+                            );
+                        }
                     }
 
                     check(

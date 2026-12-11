@@ -2,12 +2,14 @@
     import { formatPrice } from "../../../lib/money.js";
 
     // count: total quantity. total: the server's totalPrice. busy: a cart request is running.
+    // checkingOut: the checkout request is running (CHECK OUT stays disabled until it ends).
     defineProps({
         count: { type: Number, required: true },
         total: { type: Number, default: 0 },
         busy: { type: Boolean, default: false },
+        checkingOut: { type: Boolean, default: false },
     });
-    defineEmits(["clear"]);
+    defineEmits(["clear", "checkout"]);
 </script>
 
 <template>
@@ -21,6 +23,16 @@
             <span class="h-anton cm-cart-summary-total-label">Total</span>
             <span class="cm-cart-summary-total-value">{{ formatPrice(total) }}</span>
         </p>
+        <button
+            v-if="count > 0"
+            class="btn btn-primary cm-cart-checkout"
+            type="button"
+            :disabled="busy || checkingOut"
+            :aria-busy="checkingOut"
+            @click="$emit('checkout')"
+        >
+            Check out
+        </button>
         <button
             v-if="count > 0"
             class="label cm-cart-clear"

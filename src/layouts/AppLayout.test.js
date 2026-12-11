@@ -3,7 +3,13 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it } from "vitest";
 import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../api.js";
-import { cartNotFound404, cartWithItems200, cleared200 } from "../mocks/cart.js";
+import {
+    cartEmptyList200,
+    cartNotFound404,
+    cartWithItems200,
+    checkedOut201,
+    cleared200,
+} from "../mocks/cart.js";
 import { fakeAdapter } from "../mocks/http.js";
 import { mockDevice } from "../mocks/matchMedia.js";
 import { activeProducts } from "../mocks/products.js";
@@ -106,6 +112,23 @@ describe("AppLayout", () => {
             "GET /cart/get-cart": { status: 200, data: { cart: cleared200.cart } },
         });
         await useCartStore().emptyCart();
+        await flushPromises();
+        expect(wrapper.find(".cm-cart-count").exists()).toBe(false);
+    });
+
+    it("hides the count badge after a successful checkout", async () => {
+        const { wrapper } = await open("/", {
+            token: "T",
+            details: shopperDetails,
+            cart: { status: 200, data: cartWithItems200 },
+        });
+        expect(wrapper.find(".cm-cart-count").text()).toBe("3");
+        api.defaults.adapter = fakeAdapter({
+            "POST /orders/checkout": { status: 201, data: checkedOut201 },
+            "PUT /cart/clear-cart": { status: 200, data: cleared200 },
+            "GET /cart/get-cart": { status: 200, data: cartEmptyList200 },
+        });
+        expect((await useCartStore().checkout()).ok).toBe(true);
         await flushPromises();
         expect(wrapper.find(".cm-cart-count").exists()).toBe(false);
     });

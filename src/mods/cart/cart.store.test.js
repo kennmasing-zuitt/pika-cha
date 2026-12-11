@@ -5,11 +5,14 @@ import { api } from "../../api.js";
 import {
     cartNotFound404,
     cartNotFoundOnClear404,
+    cartEmptyList200,
     cartWithItems200,
+    checkedOut201,
     cleared200,
     invalidProductId400,
     itemNotFound404,
     noItemsInCart404,
+    noItemsToCheckout404,
     quantityInvalid400,
     quantityUpdatedUp200,
     removedFirst200,
@@ -524,6 +527,162 @@ describe("cart store", () => {
             expect(cart.clearError).toBe("");
             expect(cart.clearing).toBe(false);
             expect(cart.cart).toBeNull();
+        });
+    });
+
+    describe("checkout", () => {
+        const checkoutUrl = "POST /orders/checkout";
+        const clearUrl = "PUT /cart/clear-cart";
+        const emptied = { "GET /cart/get-cart": { status: 200, data: cartEmptyList200 } };
+        const count = (url) => calls.filter((c) => c === url).length;
+
+        it("201 then clear 200 sends exactly POST, PUT, GET and ends with an empty cart", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            const before = JSON.parse(JSON.stringify(cart.cart));
+            calls.length = 0;
+            serve({
+                [checkoutUrl]: { status: 201, data: checkedOut201 },
+                [clearUrl]: { status: 200, data: cleared200 },
+                ...emptied,
+            });
+            const result = await cart.checkout();
+            expect(calls).toEqual([checkoutUrl, clearUrl, "GET /cart/get-cart"]);
+            expect(result.ok).toBe(true);
+            expect(result.order).toEqual({
+                cartItems: before.cartItems,
+                totalPrice: before.totalPrice,
+            });
+            expect(cart.count).toBe(0);
+            expect(cart.checkingOut).toBe(false);
+            expect(cart.checkoutError).toBe("");
+        });
+
+        it("a second checkout while the first runs sends no second POST", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            calls.length = 0;
+            let release;
+            const inner = fakeAdapter(
+                {
+                    [checkoutUrl]: { status: 201, data: checkedOut201 },
+                    [clearUrl]: { status: 200, data: cleared200 },
+                    ...emptied,
+                },
+                calls,
+            );
+            api.defaults.adapter = async (config) => {
+                if (config.method === "post") await new Promise((r) => (release = r));
+                return inner(config);
+            };
+            const first = cart.checkout();
+            await flushPromises();
+            expect(cart.checkingOut).toBe(true);
+            expect(await cart.checkout()).toEqual({ ok: false });
+            release();
+            expect((await first).ok).toBe(true);
+            expect(count(checkoutUrl)).toBe(1);
+            expect(count(clearUrl)).toBe(1);
+        });
+
+        it("a failing clear (500) still returns ok, reloads the cart and sends one POST", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            calls.length = 0;
+            serve({
+                [checkoutUrl]: { status: 201, data: checkedOut201 },
+                [clearUrl]: { status: 500, data: serverError },
+                ...getOk,
+            });
+            const result = await cart.checkout();
+            expect(result.ok).toBe(true);
+            expect(calls).toEqual([checkoutUrl, clearUrl, "GET /cart/get-cart"]);
+            expect(cart.cart).toEqual(cartWithItems200.cart);
+            expect(cart.checkoutError).toBe("");
+        });
+
+        it("a clear that answers 404 is fine: count 0", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            serve({
+                [checkoutUrl]: { status: 201, data: checkedOut201 },
+                [clearUrl]: { status: 404, data: noItemsInCart404 },
+                "GET /cart/get-cart": { status: 404, data: cartNotFound404 },
+            });
+            expect((await cart.checkout()).ok).toBe(true);
+            expect(cart.count).toBe(0);
+        });
+
+        it.each([
+            ["No Items to Checkout.", noItemsToCheckout404],
+            ["Cart not found.", cartNotFoundOnClear404],
+        ])("404 %s: false, the message, no clear, the cart is reloaded", async (text, data) => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            calls.length = 0;
+            serve({ [checkoutUrl]: { status: 404, data }, ...emptied });
+            expect(await cart.checkout()).toEqual({ ok: false });
+            expect(cart.checkoutError).toBe(text);
+            expect(calls).toEqual([checkoutUrl, "GET /cart/get-cart"]);
+            expect(cart.count).toBe(0);
+            expect(cart.checkingOut).toBe(false);
+        });
+
+        it("a 500 keeps the old cart, sends no clear and no reload", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            calls.length = 0;
+            serve({ [checkoutUrl]: { status: 500, data: serverError } });
+            expect(await cart.checkout()).toEqual({ ok: false });
+            expect(calls).toEqual([checkoutUrl]);
+            expect(cart.checkoutError).toBe(serverError.error.message);
+            expect(cart.cart).toEqual(cartWithItems200.cart);
+        });
+
+        it("the next attempt clears the old error", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            serve({ [checkoutUrl]: { status: 500, data: serverError } });
+            await cart.checkout();
+            serve({
+                [checkoutUrl]: { status: 201, data: checkedOut201 },
+                [clearUrl]: { status: 200, data: cleared200 },
+                ...emptied,
+            });
+            await cart.checkout();
+            expect(cart.checkoutError).toBe("");
+        });
+
+        it("an empty cart sends no request", async () => {
+            serve({ "GET /cart/get-cart": { status: 404, data: cartNotFound404 } });
+            const { cart } = await signIn(shopperDetails);
+            calls.length = 0;
+            expect(await cart.checkout()).toEqual({ ok: false });
+            expect(calls).toEqual([]);
+        });
+
+        it("setQuantity, remove and emptyCart are refused while checking out", async () => {
+            serve(getOk);
+            const { cart } = await signIn(shopperDetails);
+            calls.length = 0;
+            cart.checkingOut = true;
+            expect(await cart.setQuantity(product._id, 3)).toBe(false);
+            expect(await cart.remove(product._id)).toBe(false);
+            expect(await cart.emptyCart()).toBe(false);
+            expect(calls).toEqual([]);
+        });
+
+        it("logout resets checkingOut and checkoutError", async () => {
+            serve(getOk);
+            const { auth, cart } = await signIn(shopperDetails);
+            serve({ [checkoutUrl]: { status: 500, data: serverError } });
+            await cart.checkout();
+            expect(cart.checkoutError).not.toBe("");
+            cart.checkingOut = true;
+            auth.logout();
+            await flushPromises();
+            expect(cart.checkoutError).toBe("");
+            expect(cart.checkingOut).toBe(false);
         });
     });
 });

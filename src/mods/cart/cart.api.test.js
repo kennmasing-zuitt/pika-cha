@@ -4,11 +4,14 @@ import { fakeAdapter } from "../../mocks/http.js";
 import {
     addedCart201,
     cartNotFound404,
+    cartNotFoundOnClear404,
     cartWithItems200,
+    checkedOut201,
     cleared200,
     invalidProductId400,
     itemNotFound404,
     noItemsInCart404,
+    noItemsToCheckout404,
     quantityInvalid400,
     quantityUpdatedUp200,
     removedFirst200,
@@ -16,6 +19,7 @@ import {
 import { serverError } from "../../mocks/products.js";
 import {
     addToCart,
+    checkoutRequest,
     clearCartRequest,
     getCart,
     removeFromCart,
@@ -172,5 +176,31 @@ describe("clearCartRequest", () => {
         await expect(clearCartRequest()).rejects.toMatchObject({
             response: { status: 404, data: noItemsInCart404 },
         });
+    });
+});
+
+describe("checkoutRequest", () => {
+    it("sends POST /orders/checkout with no body and returns the 201 body", async () => {
+        let seen;
+        const inner = fakeAdapter({
+            "POST /orders/checkout": { status: 201, data: checkedOut201 },
+        });
+        api.defaults.adapter = (config) => {
+            seen = config;
+            return inner(config);
+        };
+        const body = await checkoutRequest();
+        expect(seen.method).toBe("post");
+        expect(seen.url).toBe("/orders/checkout");
+        expect(seen.data).toBeUndefined();
+        expect(body).toEqual(checkedOut201);
+    });
+
+    it.each([
+        ["No Items to Checkout.", noItemsToCheckout404],
+        ["Cart not found.", cartNotFoundOnClear404],
+    ])("rejects with the server's 404 %s", async (_text, data) => {
+        api.defaults.adapter = fakeAdapter({ "POST /orders/checkout": { status: 404, data } });
+        await expect(checkoutRequest()).rejects.toMatchObject({ response: { status: 404, data } });
     });
 });

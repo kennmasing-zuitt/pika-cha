@@ -5,6 +5,7 @@
     import CartEmpty from "../components/CartEmpty.vue";
     import CartRow from "../components/CartRow.vue";
     import ClearCartDialog from "../components/ClearCartDialog.vue";
+    import OrderPlaced from "../components/OrderPlaced.vue";
     import OrderSummary from "../components/OrderSummary.vue";
     import { useCartStore } from "../cart.store.js";
 
@@ -62,6 +63,7 @@
     const confirming = ref(false);
 
     function askClear() {
+        if (cart.checkingOut) return;
         cart.clearError = "";
         confirming.value = true;
     }
@@ -75,6 +77,33 @@
         document.querySelector(".cm-cart-empty-title")?.focus();
     }
 
+    // Checkout: the store owns the request and the busy flag. The page only keeps what was placed (the
+    // cart as it was when CHECK OUT was clicked, joined with the product names) to show it. It lives
+    // as long as this page: leaving and coming back shows the cart again, now empty.
+    const placed = ref(null);
+    const placedView = useTemplateRef("placedView");
+
+    async function checkOut() {
+        const result = await cart.checkout();
+        if (!result.ok) return;
+        removed.value = "";
+        placed.value = {
+            lines: result.order.cartItems.map((item) => {
+                const product = products.get(item.productId);
+                return {
+                    key: item._id ?? item.productId,
+                    // TODO(ECA-19): Kenneth confirms the Unavailable wording.
+                    name: product?.name ?? "Unavailable",
+                    quantity: item.quantity,
+                    subtotal: item.subtotal,
+                };
+            }),
+            total: result.order.totalPrice,
+        };
+        await nextTick();
+        placedView.value?.focus();
+    }
+
     // A failed load shows the server message; with no cart ever loaded there is nothing else to show.
     const failed = computed(() => cart.error && !cart.cart);
     const showError = computed(() => cart.loaded && Boolean(cart.error));
@@ -83,57 +112,65 @@
 
 <template>
     <section class="cm-cart-page" :aria-busy="loading">
-        <div class="cm-cart-head">
-            <h1 ref="title" class="h-anton cm-cart-title" tabindex="-1">Your cart</h1>
-            <RouterLink v-if="!empty" class="label cm-back cm-cart-keep" to="/">
-                <span aria-hidden="true">←</span> Keep shopping
-            </RouterLink>
-        </div>
-        <p v-if="showError" class="cm-error" role="alert">{{ cart.error }}</p>
-        <p v-if="cart.clearError" class="cm-error" role="alert">{{ cart.clearError }}</p>
-        <template v-if="cart.loaded && !failed">
-            <CartEmpty v-if="empty" />
-            <template v-else>
-                <p
-                    v-if="removed"
-                    ref="banner"
-                    class="cm-alert cm-alert-success cm-removed"
-                    role="status"
-                    tabindex="-1"
-                >
-                    <i class="bi bi-check-circle" aria-hidden="true"></i>
-                    {{ removed }} removed from your cart.
-                </p>
-                <div class="cm-cart-layout">
-                    <div class="cm-cart-main">
-                        <ul class="cm-cart-list">
-                            <CartRow
-                                v-for="item in items"
-                                :key="item._id ?? item.productId"
-                                :item="item"
-                                :product="products.get(item.productId)"
-                                :busy="Boolean(cart.updating) || cart.clearing"
-                                :error="cart.rowErrors[item.productId] ?? ''"
-                                @change="change"
-                                @remove="remove"
-                            />
-                        </ul>
+        <OrderPlaced v-if="placed" ref="placedView" :lines="placed.lines" :total="placed.total" />
+        <template v-else>
+            <div class="cm-cart-head">
+                <h1 ref="title" class="h-anton cm-cart-title" tabindex="-1">Your cart</h1>
+                <RouterLink v-if="!empty" class="label cm-back cm-cart-keep" to="/">
+                    <span aria-hidden="true">←</span> Keep shopping
+                </RouterLink>
+            </div>
+            <p v-if="showError" class="cm-error" role="alert">{{ cart.error }}</p>
+            <p v-if="cart.clearError" class="cm-error" role="alert">{{ cart.clearError }}</p>
+            <p v-if="cart.checkoutError" class="cm-error" role="alert">{{ cart.checkoutError }}</p>
+            <template v-if="cart.loaded && !failed">
+                <CartEmpty v-if="empty" />
+                <template v-else>
+                    <p
+                        v-if="removed"
+                        ref="banner"
+                        class="cm-alert cm-alert-success cm-removed"
+                        role="status"
+                        tabindex="-1"
+                    >
+                        <i class="bi bi-check-circle" aria-hidden="true"></i>
+                        {{ removed }} removed from your cart.
+                    </p>
+                    <div class="cm-cart-layout">
+                        <div class="cm-cart-main">
+                            <ul class="cm-cart-list">
+                                <CartRow
+                                    v-for="item in items"
+                                    :key="item._id ?? item.productId"
+                                    :item="item"
+                                    :product="products.get(item.productId)"
+                                    :busy="
+                                        Boolean(cart.updating) || cart.clearing || cart.checkingOut
+                                    "
+                                    :error="cart.rowErrors[item.productId] ?? ''"
+                                    @change="change"
+                                    @remove="remove"
+                                />
+                            </ul>
+                        </div>
+                        <OrderSummary
+                            :count="cart.count"
+                            :total="cart.cart?.totalPrice ?? 0"
+                            :busy="Boolean(cart.updating) || cart.clearing || cart.checkingOut"
+                            :checking-out="cart.checkingOut"
+                            @clear="askClear"
+                            @checkout="checkOut"
+                        />
                     </div>
-                    <OrderSummary
-                        :count="cart.count"
-                        :total="cart.cart?.totalPrice ?? 0"
-                        :busy="Boolean(cart.updating) || cart.clearing"
-                        @clear="askClear"
-                    />
-                </div>
+                </template>
             </template>
+            <ClearCartDialog
+                :open="confirming"
+                :count="cart.count"
+                :busy="cart.clearing"
+                @close="confirming = false"
+                @confirm="clearAll"
+            />
         </template>
-        <ClearCartDialog
-            :open="confirming"
-            :count="cart.count"
-            :busy="cart.clearing"
-            @close="confirming = false"
-            @confirm="clearAll"
-        />
     </section>
 </template>
