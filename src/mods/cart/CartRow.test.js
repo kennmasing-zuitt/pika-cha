@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
+import { cartWithCents200, centsProducts } from "../../mocks/cart.js";
 import { activeProducts } from "../../mocks/products.js";
 import CartRow from "./components/CartRow.vue";
 
@@ -93,6 +94,46 @@ describe("CartRow stepper", () => {
         await wrapper.setProps({ busy: false });
         await wrapper.vm.$nextTick();
         expect(document.activeElement).toBe(document.body);
+        wrapper.unmount();
+    });
+});
+
+describe("CartRow subtotal", () => {
+    const [lineA, lineB] = cartWithCents200.cart.cartItems;
+    const subtotalOf = (w) => w.find(".cm-cart-subtotal");
+
+    it("shows the server subtotal in USD with 2 decimals", () => {
+        const a = row({ item: lineA, product: centsProducts[0] });
+        const b = row({ item: lineB, product: centsProducts[1] });
+        expect(subtotalOf(a).text()).toBe("$59.97");
+        expect(subtotalOf(b).text()).toBe("$49.00");
+        a.unmount();
+        b.unmount();
+    });
+
+    it("uses thousands separators", () => {
+        const wrapper = row({ item: { ...lineA, subtotal: 1234.5 } });
+        expect(subtotalOf(wrapper).text()).toBe("$1,234.50");
+        wrapper.unmount();
+    });
+
+    it("the fixture lines are quantity x price", () => {
+        expect(lineA.quantity * centsProducts[0].price).toBeCloseTo(lineA.subtotal, 2);
+        expect(lineB.quantity * centsProducts[1].price).toBeCloseTo(lineB.subtotal, 2);
+    });
+
+    it("keeps the subtotal when the product call failed (Unavailable row)", () => {
+        const wrapper = row({ item: lineA, product: null });
+        expect(wrapper.find(".cm-cart-name").text()).toBe("Unavailable");
+        expect(subtotalOf(wrapper).text()).toBe("$59.97");
+        wrapper.unmount();
+    });
+
+    it("shows the server value even when it differs from quantity x price, and follows a prop update", async () => {
+        const wrapper = row({ item: { ...lineA, subtotal: 60 }, product: centsProducts[0] });
+        expect(subtotalOf(wrapper).text()).toBe("$60.00");
+        await wrapper.setProps({ item: { ...lineA, quantity: 4, subtotal: 79.96 } });
+        expect(subtotalOf(wrapper).text()).toBe("$79.96");
         wrapper.unmount();
     });
 });

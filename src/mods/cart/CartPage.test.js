@@ -1,10 +1,15 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../../api.js";
 import {
     cartEmptyList200,
+    cartWithCents200,
+    centsProducts,
+    centsUpdatedUp200,
     cartNotFound404,
     cartWithItems200,
     cartWithMissingProduct200,
@@ -149,6 +154,77 @@ describe("CartPage", () => {
         expect(wrapper.find("[role=alert]").text()).toBe("Internal Server Error");
         expect(wrapper.find(".cm-cart-empty").exists()).toBe(false);
         expect(wrapper.find(".cm-cart-row").exists()).toBe(false);
+    });
+
+    describe("row subtotal", () => {
+        const centsProductRoutes = Object.fromEntries(
+            centsProducts.map((p) => [`GET /products/${p._id}`, { status: 200, data: p }]),
+        );
+        const usd = (n) => `$${n.toFixed(2)}`;
+
+        it("each row's subtotal is quantity x the product's price", async () => {
+            const { wrapper } = await open({
+                ...cartOk(cartWithCents200),
+                ...centsProductRoutes,
+            });
+            const rows = wrapper.findAll(".cm-cart-row");
+            expect(rows).toHaveLength(2);
+            cartWithCents200.cart.cartItems.forEach((line, i) => {
+                const price = centsProducts.find((p) => p._id === line.productId).price;
+                expect(rows[i].find(".cm-cart-subtotal").text()).toBe(usd(line.quantity * price));
+            });
+        });
+
+        it("+ shows the answer's subtotal for that row only, and - goes back", async () => {
+            const patch = {
+                "PATCH /cart/update-cart-quantity": { status: 200, data: centsUpdatedUp200 },
+            };
+            const { wrapper } = await open({
+                ...cartOk(cartWithCents200),
+                ...centsProductRoutes,
+                ...patch,
+            });
+            api.defaults.adapter = fakeAdapter({
+                "GET /cart/get-cart": {
+                    status: 200,
+                    data: { cart: centsUpdatedUp200.updatedCart },
+                },
+                ...centsProductRoutes,
+                ...patch,
+            });
+            const plus = wrapper.findAll(".cm-cart-row")[0].find("button[aria-label^='Increase']");
+            await plus.trigger("click");
+            await flushPromises();
+            let rows = wrapper.findAll(".cm-cart-row");
+            expect(rows[0].find(".cm-qty-value").text()).toBe("4");
+            expect(rows[0].find(".cm-cart-subtotal").text()).toBe(usd(4 * centsProducts[0].price));
+            expect(rows[1].find(".cm-cart-subtotal").text()).toBe("$49.00");
+
+            const back = {
+                message: "Item quantity updated successfully",
+                updatedCart: cartWithCents200.cart,
+            };
+            api.defaults.adapter = fakeAdapter({
+                ...cartOk(cartWithCents200),
+                ...centsProductRoutes,
+                "PATCH /cart/update-cart-quantity": { status: 200, data: back },
+            });
+            await rows[0].find("button[aria-label^='Decrease']").trigger("click");
+            await flushPromises();
+            rows = wrapper.findAll(".cm-cart-row");
+            expect(rows[0].find(".cm-cart-subtotal").text()).toBe("$59.97");
+            expect(rows[1].find(".cm-cart-subtotal").text()).toBe("$49.00");
+        });
+
+        it("the stylesheet sets tabular figures on .cm-cart-subtotal", () => {
+            // jsdom does not load the stylesheet; the computed style is checked in the verify flow.
+            const css = readFileSync(
+                resolve(import.meta.dirname, "../../styles/ceremonial-mischief.css"),
+                "utf8",
+            );
+            const block = css.match(/\.cm-cart-subtotal\s*\{[^}]*\}/)?.[0] ?? "";
+            expect(block).toContain("font-variant-numeric: tabular-nums");
+        });
     });
 
     describe("change quantity", () => {
