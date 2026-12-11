@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { messageOf } from "../../lib/apiError.js";
 import { lineSubtotal } from "../../lib/money.js";
 import { useAuthStore } from "../auth/auth.store.js";
-import { addToCart, getCart, updateCartQuantity } from "./cart.api.js";
+import { addToCart, getCart, removeFromCart, updateCartQuantity } from "./cart.api.js";
 
 export const useCartStore = defineStore("cart", () => {
     const auth = useAuthStore();
@@ -82,6 +82,28 @@ export const useCartStore = defineStore("cart", () => {
         }
     }
 
+    // Removes one line. One request at a time. The 200 answer (updatedCart) is the new cart; load()
+    // runs inside the same busy window, like setQuantity. On an error the old cart stays and the
+    // message goes under that line.
+    async function remove(productId) {
+        if (updating.value) return false;
+        updating.value = productId;
+        try {
+            const body = await removeFromCart(productId);
+            if (body?.updatedCart) cart.value = body.updatedCart;
+            const rest = { ...rowErrors.value };
+            delete rest[productId];
+            rowErrors.value = rest;
+            await load();
+            return true;
+        } catch (err) {
+            rowErrors.value = { ...rowErrors.value, [productId]: messageOf(err) };
+            return false;
+        } finally {
+            updating.value = "";
+        }
+    }
+
     // Shoppers have a cart. Admins and guests never call cart routes (the server answers 403).
     // This covers login, restore on page load and logout.
     watch(
@@ -104,6 +126,7 @@ export const useCartStore = defineStore("cart", () => {
         load,
         add,
         setQuantity,
+        remove,
         clear,
     };
 });

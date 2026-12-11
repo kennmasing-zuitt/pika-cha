@@ -137,3 +137,40 @@ describe("CartRow subtotal", () => {
         wrapper.unmount();
     });
 });
+
+describe("CartRow remove", () => {
+    const removeBtn = (w) => w.find(`button[aria-label='Remove ${product.name}']`);
+
+    it("has a REMOVE button named Remove <name>", () => {
+        const wrapper = row();
+        const btn = removeBtn(wrapper);
+        expect(btn.exists()).toBe(true);
+        expect(btn.text()).toBe("Remove");
+        expect(btn.attributes("type")).toBe("button");
+        wrapper.unmount();
+    });
+
+    it("a click emits remove with the product id", async () => {
+        const wrapper = row();
+        await removeBtn(wrapper).trigger("click");
+        expect(wrapper.emitted("remove")).toEqual([[product._id]]);
+        wrapper.unmount();
+    });
+
+    it("is disabled while busy and a click emits nothing", async () => {
+        const wrapper = row({ busy: true });
+        expect(removeBtn(wrapper).attributes("disabled")).toBeDefined();
+        await removeBtn(wrapper).trigger("click");
+        expect(wrapper.emitted("remove")).toBeUndefined();
+        wrapper.unmount();
+    });
+
+    it("is on an Unavailable row too, named Remove Unavailable", async () => {
+        const wrapper = row({ product: null });
+        const btn = wrapper.find("button[aria-label='Remove Unavailable']");
+        expect(btn.exists()).toBe(true);
+        await btn.trigger("click");
+        expect(wrapper.emitted("remove")).toEqual([[product._id]]);
+        wrapper.unmount();
+    });
+});

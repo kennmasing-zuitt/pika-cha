@@ -1,5 +1,5 @@
 <script setup>
-    import { computed, onMounted, reactive } from "vue";
+    import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from "vue";
     import { RouterLink } from "vue-router";
     import { getProduct } from "../../catalog/catalog.api.js";
     import CartEmpty from "../components/CartEmpty.vue";
@@ -31,6 +31,31 @@
         fetchProducts();
     });
 
+    // removed: name of the product just taken out, for the green banner. Cleared by the next change.
+    const removed = ref("");
+    const banner = useTemplateRef("banner");
+    const title = useTemplateRef("title");
+
+    async function change(productId, quantity) {
+        removed.value = "";
+        await cart.setQuantity(productId, quantity);
+    }
+
+    // The row disappears, so the focus goes to the banner, the empty heading or the page heading.
+    // An Unavailable row has no product name: no banner, no new copy.
+    async function remove(productId) {
+        const name = products.get(productId)?.name ?? "";
+        removed.value = "";
+        const ok = await cart.remove(productId);
+        if (!ok) return;
+        if (name && !empty.value) removed.value = name;
+        await nextTick();
+        const target = empty.value
+            ? document.querySelector(".cm-cart-empty-title")
+            : (banner.value ?? title.value);
+        target?.focus();
+    }
+
     // A failed load shows the server message; with no cart ever loaded there is nothing else to show.
     const failed = computed(() => cart.error && !cart.cart);
     const showError = computed(() => cart.loaded && Boolean(cart.error));
@@ -40,7 +65,7 @@
 <template>
     <section class="cm-cart-page" :aria-busy="loading">
         <div class="cm-cart-head">
-            <h1 class="h-anton cm-cart-title">Your cart</h1>
+            <h1 ref="title" class="h-anton cm-cart-title" tabindex="-1">Your cart</h1>
             <RouterLink v-if="!empty" class="label cm-back cm-cart-keep" to="/">
                 <span aria-hidden="true">←</span> Keep shopping
             </RouterLink>
@@ -49,17 +74,30 @@
         <template v-if="cart.loaded && !failed">
             <CartEmpty v-if="empty" />
             <div v-else class="cm-cart-layout">
-                <ul class="cm-cart-list">
-                    <CartRow
-                        v-for="item in items"
-                        :key="item._id ?? item.productId"
-                        :item="item"
-                        :product="products.get(item.productId)"
-                        :busy="Boolean(cart.updating)"
-                        :error="cart.rowErrors[item.productId] ?? ''"
-                        @change="cart.setQuantity"
-                    />
-                </ul>
+                <div class="cm-cart-main">
+                    <p
+                        v-if="removed"
+                        ref="banner"
+                        class="cm-alert cm-alert-success cm-removed"
+                        role="status"
+                        tabindex="-1"
+                    >
+                        <i class="bi bi-check-circle" aria-hidden="true"></i>
+                        {{ removed }} removed from your cart.
+                    </p>
+                    <ul class="cm-cart-list">
+                        <CartRow
+                            v-for="item in items"
+                            :key="item._id ?? item.productId"
+                            :item="item"
+                            :product="products.get(item.productId)"
+                            :busy="Boolean(cart.updating)"
+                            :error="cart.rowErrors[item.productId] ?? ''"
+                            @change="change"
+                            @remove="remove"
+                        />
+                    </ul>
+                </div>
                 <OrderSummary :count="cart.count" :total="cart.cart?.totalPrice ?? 0" />
             </div>
         </template>

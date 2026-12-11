@@ -166,3 +166,26 @@ export const cartFloatTotal200 = {
         totalPrice: 108.97000000000001,
     },
 };
+
+// ECA-23: PATCH /cart/:productId/remove-from-cart -> 200 { message, updatedCart } (controllers/cart.js
+// removeFromCart). The cart document stays; totalPrice = sum of the subtotals left (server maths).
+// First product removed: only the second line is left.
+export const removedFirst200 = {
+    message: "Item removed from cart successfully",
+    updatedCart: {
+        ...cartWithItems200.cart,
+        cartItems: [
+            { productId: second._id, quantity: 1, subtotal: 1200, _id: "6650a1b2c3d4e5f607182963" },
+        ],
+        totalPrice: 1200,
+    },
+};
+
+// The last line removed: the cart is kept with no lines and totalPrice 0.
+export const removedLast200 = {
+    message: "Item removed from cart successfully",
+    updatedCart: { ...cartWithItems200.cart, cartItems: [], totalPrice: 0 },
+};
+
+// PATCH /cart/:productId/remove-from-cart -> 400 (not an ObjectId).
+export const invalidProductId400 = { error: "Invalid product ID" };

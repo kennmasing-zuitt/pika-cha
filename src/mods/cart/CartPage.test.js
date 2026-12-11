@@ -17,6 +17,8 @@ import {
     itemNotFound404,
     quantityUpdatedDown200,
     quantityUpdatedUp200,
+    removedFirst200,
+    removedLast200,
 } from "../../mocks/cart.js";
 import { fakeAdapter } from "../../mocks/http.js";
 import { activeProducts, notFoundError, serverError } from "../../mocks/products.js";
@@ -51,7 +53,7 @@ async function open(routes, { hold = false } = {}) {
     let release = () => {};
     api.defaults.adapter = async (config) => {
         if (config.method === "patch") {
-            bodies.push(JSON.parse(config.data));
+            bodies.push(config.data ? JSON.parse(config.data) : null);
             if (hold) await new Promise((resolve) => (release = resolve));
         }
         return inner(config);
@@ -472,6 +474,167 @@ describe("CartPage", () => {
             });
             expect(wrapper.find(".cm-cart-summary").exists()).toBe(false);
             expect(wrapper.text()).not.toContain("$0.00");
+        });
+    });
+
+    describe("remove", () => {
+        const removeOf = (w, i) => w.findAll(".cm-cart-row")[i].find("button.cm-cart-remove");
+        const removeUrl = (p) => `PATCH /cart/${p._id}/remove-from-cart`;
+        const getAfter = (updatedCart) => ({
+            "GET /cart/get-cart": { status: 200, data: { cart: updatedCart } },
+        });
+        const usingFirstRemoved = () => ({
+            ...getAfter(removedFirst200.updatedCart),
+            ...products,
+            [removeUrl(first)]: { status: 200, data: removedFirst200 },
+        });
+        const totalOf = (w) => w.find(".cm-cart-summary-total-value").text();
+
+        it("every row has a REMOVE button named Remove <name>", async () => {
+            const { wrapper } = await open({ ...cartOk(cartWithItems200), ...products });
+            expect(removeOf(wrapper, 0).attributes("aria-label")).toBe(`Remove ${first.name}`);
+            expect(removeOf(wrapper, 1).attributes("aria-label")).toBe(`Remove ${second.name}`);
+        });
+
+        it("removes row 1 from the page, keeps row 2, and shows the answer's TOTAL and Items", async () => {
+            const { wrapper, calls, bodies } = await open({
+                ...cartOk(cartWithItems200),
+                ...products,
+            });
+            api.defaults.adapter = fakeAdapter(usingFirstRemoved(), calls);
+            const store = useCartStore();
+            await removeOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            const rows = wrapper.findAll(".cm-cart-row");
+            expect(rows).toHaveLength(1);
+            expect(rows[0].find(".cm-cart-name").text()).toBe(second.name);
+            expect(totalOf(wrapper)).toBe("$1,200.00");
+            expect(wrapper.find(".cm-cart-summary").text()).toMatch(/Items\s*1/);
+            expect(store.count).toBe(1);
+            expect(store.cart.cartItems.map((i) => i.productId)).not.toContain(first._id);
+            expect(calls.filter((c) => c.startsWith("PATCH"))).toEqual([removeUrl(first)]);
+            expect(bodies).toEqual([]);
+        });
+
+        it("shows the green banner <name> removed from your cart.", async () => {
+            const { wrapper } = await open({ ...cartOk(cartWithItems200), ...products });
+            api.defaults.adapter = fakeAdapter(usingFirstRemoved());
+            await removeOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            const banner = wrapper.find(".cm-alert-success");
+            expect(banner.attributes("role")).toBe("status");
+            expect(banner.text()).toBe(`${first.name} removed from your cart.`);
+        });
+
+        it("the banner clears on the next quantity change", async () => {
+            const { wrapper } = await open({ ...cartOk(cartWithItems200), ...products });
+            api.defaults.adapter = fakeAdapter({
+                ...usingFirstRemoved(),
+                "PATCH /cart/update-cart-quantity": { status: 200, data: quantityUpdatedUp200 },
+            });
+            await removeOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".cm-alert-success").exists()).toBe(true);
+            await wrapper.find("button[aria-label^='Increase']").trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".cm-alert-success").exists()).toBe(false);
+        });
+
+        it("disables REMOVE and the steppers while the PATCH runs; a second click sends no second PATCH", async () => {
+            const routes = {
+                ...cartOk(cartWithItems200),
+                ...products,
+                [removeUrl(first)]: { status: 200, data: removedFirst200 },
+            };
+            const { wrapper, bodies, release } = await open(routes, { hold: true });
+            await removeOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            for (const b of wrapper.findAll("button.cm-cart-remove, .cm-qty-btn")) {
+                expect(b.attributes("disabled")).toBeDefined();
+            }
+            await removeOf(wrapper, 0).trigger("click");
+            await removeOf(wrapper, 1).trigger("click");
+            await flushPromises();
+            // The held adapter records the PATCH body before it waits: one entry = one request sent.
+            expect(bodies).toHaveLength(1);
+            expect(totalOf(wrapper)).toBe("$4,800.00");
+            expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+            Object.assign(routes, getAfter(removedFirst200.updatedCart));
+            release();
+            await flushPromises();
+            expect(wrapper.findAll(".cm-cart-row")).toHaveLength(1);
+            expect(removeOf(wrapper, 0).attributes("disabled")).toBeUndefined();
+        });
+
+        it("removing the last line shows the two empty lines in place: no summary, no banner, no rows", async () => {
+            const { wrapper } = await open({
+                ...cartOk({ cart: removedFirst200.updatedCart }),
+                ...products,
+            });
+            api.defaults.adapter = fakeAdapter({
+                ...getAfter(removedLast200.updatedCart),
+                [removeUrl(second)]: { status: 200, data: removedLast200 },
+            });
+            await removeOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".cm-cart-empty-title").text()).toBe("Nothing in the bowl yet");
+            expect(wrapper.find(".cm-cart-empty-text").text()).toBe("Your cart is empty.");
+            expect(wrapper.find(".cm-cart-summary").exists()).toBe(false);
+            expect(wrapper.find(".cm-alert-success").exists()).toBe(false);
+            expect(wrapper.find(".cm-cart-row").exists()).toBe(false);
+            expect(useCartStore().count).toBe(0);
+        });
+
+        it("a 404 keeps the rows and TOTAL and shows the server text under that row", async () => {
+            const { wrapper } = await open({
+                ...cartOk(cartWithItems200),
+                ...products,
+                [removeUrl(first)]: { status: 404, data: itemNotFound404 },
+            });
+            await removeOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+            expect(totalOf(wrapper)).toBe("$4,800.00");
+            expect(wrapper.findAll(".cm-cart-row")[0].find("[role=alert]").text()).toBe(
+                "Item not found in cart",
+            );
+            expect(wrapper.find(".cm-alert-success").exists()).toBe(false);
+            expect(removeOf(wrapper, 0).attributes("disabled")).toBeUndefined();
+        });
+
+        it("an Unavailable row can be removed, with no banner", async () => {
+            const missing = cartWithMissingProduct200.cart.cartItems[2].productId;
+            const { wrapper } = await open({
+                ...cartOk(cartWithMissingProduct200),
+                ...products,
+                [`GET /products/${missing}`]: { status: 404, data: notFoundError },
+            });
+            const btn = wrapper.find("button[aria-label='Remove Unavailable']");
+            expect(btn.exists()).toBe(true);
+            const after = { ...cartWithItems200.cart };
+            api.defaults.adapter = fakeAdapter({
+                ...getAfter(after),
+                [`PATCH /cart/${missing}/remove-from-cart`]: {
+                    status: 200,
+                    data: { message: "Item removed from cart successfully", updatedCart: after },
+                },
+            });
+            await btn.trigger("click");
+            await flushPromises();
+            expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+            expect(wrapper.find(".cm-alert-success").exists()).toBe(false);
+            expect(totalOf(wrapper)).toBe("$4,800.00");
+        });
+
+        it("the stylesheet styles .cm-cart-remove with tokens only", () => {
+            const css = readFileSync(
+                resolve(import.meta.dirname, "../../styles/ceremonial-mischief.css"),
+                "utf8",
+            );
+            const block = css.match(/\.cm-cart-remove\s*\{[^}]*\}/)?.[0] ?? "";
+            expect(block).toContain("var(--text-muted)");
+            expect(block).toContain("underline");
+            expect(block).not.toMatch(/#[0-9a-f]{3,8}\b/i);
         });
     });
 });

@@ -27,3 +27,11 @@ export async function updateCartQuantity({ productId, newQuantity }) {
     const { data } = await api.patch("/cart/update-cart-quantity", { productId, newQuantity });
     return data;
 }
+
+// PATCH /cart/:productId/remove-from-cart (no body) -> 200 { message, updatedCart }
+// 400 { error: "Invalid product ID" } | 404 { message } (no cart, item not in cart) | 403 for admins.
+// The server rebuilds totalPrice from the lines left; the cart stays, with cartItems: [] when empty.
+export async function removeFromCart(productId) {
+    const { data } = await api.patch(`/cart/${productId}/remove-from-cart`);
+    return data;
+}
