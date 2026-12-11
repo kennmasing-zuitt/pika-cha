@@ -24,3 +24,21 @@ export const activeProducts = [
 export const serverError = {
     error: { message: "Internal Server Error", errorCode: "SERVER_ERROR", details: "boom" },
 };
+
+// An archived product: GET /products/active never lists it, GET /products/:id still answers 200.
+export const archivedProduct = {
+    _id: "6650a1b2c3d4e5f607182933",
+    name: "Retired Harvest 50g",
+    description: "No longer sold.",
+    price: 900,
+    isActive: false,
+    createdOn: "2026-11-20T08:00:00.000Z",
+    __v: 0,
+};
+
+// GET /products/:productId -> 200 product.
+export const oneProduct = activeProducts[0];
+
+// controllers/product.js: bad id -> 400, no such id -> 404 (both `{ error: "text" }`).
+export const invalidIdError = { error: "Invalid product ID" };
+export const notFoundError = { error: "Product not found" };

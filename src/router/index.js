@@ -6,6 +6,7 @@ import { useAuthStore } from "../mods/auth/auth.store.js";
 import LoginPage from "../mods/auth/pages/LoginPage.vue";
 import RegisterPage from "../mods/auth/pages/RegisterPage.vue";
 import HomePage from "../mods/catalog/pages/HomePage.vue";
+import ProductPage from "../mods/catalog/pages/ProductPage.vue";
 
 export const routes = [
     {
@@ -13,6 +14,7 @@ export const routes = [
         component: AppLayout,
         children: [
             { path: "", name: "Home", component: HomePage },
+            { path: "products/:productId", name: "Product", component: ProductPage },
             { path: "register", name: "Register", component: RegisterPage },
             { path: "login", name: "Login", component: LoginPage },
             // TODO(ECA-14): real dashboard (S71); for now a heading behind the admin-only guard.

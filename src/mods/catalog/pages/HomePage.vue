@@ -1,7 +1,9 @@
 <script setup>
     import { onMounted, ref } from "vue";
+    import heroBowl from "../../../assets/hero-bowl-light.jpg";
     import { messageOf } from "../../../lib/apiError.js";
     import { listActive } from "../catalog.api.js";
+    import ProductCard from "../components/ProductCard.vue";
 
     const products = ref([]);
     const loading = ref(true);
@@ -9,7 +11,8 @@
 
     onMounted(async () => {
         try {
-            products.value = await listActive();
+            // The server already answers only active products; this keeps an archived one out regardless.
+            products.value = (await listActive()).filter((p) => p.isActive !== false);
         } catch (err) {
             error.value = messageOf(err);
         } finally {
@@ -19,13 +22,19 @@
 </script>
 
 <template>
-    <section class="hero-band">
-        <h1 class="display">Stone-ground, one bowl at a time.</h1>
+    <section class="hero-band cm-hero">
+        <div class="cm-hero-copy">
+            <h1 class="display">MATCHA</h1>
+            <p class="cm-hero-tagline">Stone-ground, one bowl at a time.</p>
+        </div>
+        <img class="cm-hero-bowl" :src="heroBowl" alt="" />
     </section>
-    <section class="cm-section" :aria-busy="loading">
+    <section class="cm-catalog" :aria-busy="loading">
+        <!-- TODO(ECA-12): Kenneth confirms "Shop all" (Figma, not in DESIGN.md → Copy). -->
+        <h2 class="h-anton cm-catalog-title">Shop all</h2>
         <p v-if="error" class="cm-error" role="alert">{{ error }}</p>
-        <ul v-else-if="products.length" class="list-unstyled">
-            <li v-for="product in products" :key="product._id">{{ product.name }}</li>
-        </ul>
+        <div v-else-if="products.length" class="cm-product-grid">
+            <ProductCard v-for="product in products" :key="product._id" :product="product" />
+        </div>
     </section>
 </template>

@@ -792,3 +792,245 @@ body {
         font-size: 2.5rem;
     }
 }
+
+/* Catalog (Home) and Product page. Tokens only. */
+
+.cm-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+}
+
+.cm-hero .display {
+    margin-top: 0;
+    font-size: 5rem;
+    line-height: 1;
+    color: var(--hero-heading);
+}
+
+.cm-hero .cm-hero-tagline {
+    margin: 16px 0 0;
+    font-size: 1rem;
+    color: var(--on-fill);
+}
+
+.cm-hero-bowl {
+    display: block;
+    width: 100%;
+    max-width: 560px;
+    height: auto;
+    justify-self: center;
+    border-radius: var(--cm-radius-lg);
+}
+
+.cm-catalog {
+    padding: 48px 0 96px;
+}
+
+.cm-catalog-title {
+    margin-bottom: 32px;
+    font-size: 2.5rem;
+    line-height: 1;
+    color: var(--primary);
+}
+
+.cm-product-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.cm-product-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 44px;
+    padding: 12px;
+    border-radius: var(--cm-radius-lg);
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+    transition: box-shadow 0.2s ease-out;
+}
+
+.cm-product-card:hover,
+.cm-product-card:focus-visible {
+    color: var(--text);
+    box-shadow: var(--rim);
+}
+
+.cm-product-card:focus-visible {
+    border-radius: var(--cm-radius-lg);
+}
+
+.cm-product-well {
+    display: block;
+    border-radius: var(--cm-radius-md);
+    background: var(--wash);
+    overflow: hidden;
+}
+
+.cm-tin {
+    display: block;
+}
+
+.cm-tin img {
+    width: 100%;
+    height: auto;
+}
+
+.cm-tin .cm-tin-light {
+    display: block;
+}
+
+.cm-tin .cm-tin-dark {
+    display: none;
+}
+
+[data-theme="dark"] .cm-tin .cm-tin-light {
+    display: none;
+}
+
+[data-theme="dark"] .cm-tin .cm-tin-dark {
+    display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .cm-tin .cm-tin-light {
+        display: none;
+    }
+
+    :root:not([data-theme="light"]) .cm-tin .cm-tin-dark {
+        display: block;
+    }
+}
+
+.cm-product-name {
+    margin: 8px 0 0;
+    font-size: 1.25rem;
+    line-height: 1.1;
+    color: var(--text);
+}
+
+.cm-product-description {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+.cm-product-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 8px;
+}
+
+.cm-product-price {
+    font: 500 1.125rem/1.2 var(--font-body);
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+}
+
+.cm-product-view {
+    color: var(--primary-deep);
+}
+
+.cm-product-page {
+    padding: 24px 0 96px;
+}
+
+.cm-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--primary-deep);
+    text-decoration: none;
+}
+
+.cm-product-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    margin-top: 16px;
+}
+
+.cm-product-well-large {
+    border-radius: var(--cm-radius-xl);
+}
+
+.cm-product-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+}
+
+.cm-product-title {
+    font-size: 2.5rem;
+    line-height: 1;
+    color: var(--primary);
+    text-align: center;
+}
+
+.cm-product-info .cm-product-description {
+    font-size: 1.125rem;
+    color: var(--text);
+}
+
+.cm-product-info .cm-product-price {
+    margin: 0;
+    font-size: 1.75rem;
+    color: var(--text);
+}
+
+.cm-guest-block {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    max-width: 520px;
+}
+
+.cm-guest-block p {
+    margin: 0;
+}
+
+@media (min-width: 992px) {
+    .cm-product-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 24px;
+    }
+
+    .cm-product-card {
+        padding: 16px;
+    }
+
+    .cm-hero {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    /* Two columns: each is (viewport - 280px) / 2 wide, and MATCHA is about 3.1em wide.
+       Size the word to its column so the bowl never covers it; 9rem is the Figma size from ~1200px. */
+    .cm-hero .display {
+        font-size: clamp(5rem, calc((100vw - 280px) / 6.4), 9rem);
+    }
+
+    .cm-catalog-title {
+        font-size: 3rem;
+    }
+
+    .cm-product-detail {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 80px;
+        align-items: center;
+    }
+
+    .cm-product-title {
+        font-size: 5rem;
+    }
+}

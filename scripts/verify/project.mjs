@@ -247,7 +247,7 @@ async function watchNetwork(state) {
 
 const flows = {
     smoke: {
-        about: "Home page against the local server: GET /products/active is 200 in the browser, the list shows the API's names, layout fits.",
+        about: "Home page against the local server: GET /products/active is 200 in the browser, the cards show the API's names, layout fits.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const check = (name, ok, detail) => checks.push({ check: name, ok, detail });
@@ -267,17 +267,21 @@ const flows = {
 
                 const api = await (await fetch(`${base}/products/active`)).json();
                 const shown = await page.run(
-                    `[...document.querySelectorAll("main li")].map((li) => li.textContent.trim())`,
+                    `[...document.querySelectorAll("main .cm-product-name")].map((el) => el.textContent.trim())`,
                 );
                 const names = api.map((p) => p.name);
                 check(
-                    "list shows the API's names",
+                    "cards show the API's names",
                     names.length >= 2 && JSON.stringify(shown) === JSON.stringify(names),
                     JSON.stringify(shown),
                 );
 
                 const h1 = await page.run(`document.querySelector("main h1")?.textContent ?? ""`);
-                check("hero line is the approved copy", h1.trim() === HERO, h1.trim());
+                check("hero h1 is MATCHA", h1.trim() === "MATCHA", h1.trim());
+                const tagline = await page.run(
+                    `document.querySelector("main .cm-hero-tagline")?.textContent ?? ""`,
+                );
+                check("hero tagline is the approved copy", tagline.trim() === HERO, tagline.trim());
                 const footer = await page.run(
                     `document.querySelector("footer")?.textContent ?? ""`,
                 );
@@ -300,6 +304,437 @@ const flows = {
                 return { width, ok: checks.every((c) => c.ok), checks, screenshot: file };
             } finally {
                 net.close();
+            }
+        },
+    },
+    catalog: {
+        about: "Catalog and Product page against the local server: admin API makes two products and one archived product; / lists exactly GET /products/active (archived name absent), name/description/price per card equal the API, 2-up at 390 and 4-up at 1440, tin images load, cards >= 44px, theme colours; card 2 opens /products/<_id> with the API's values; guest sees the account message and a Log in link, no Add to cart; bad and unknown ids show the server's text; a seeded shopper sees neither; light and dark.",
+        async run(page, { width, state, shot }) {
+            const checks = [];
+            const screenshots = [];
+            const base = apiBase();
+            const net = await watchNetwork(state);
+            const at = (path) => new URL(path, BASE).href;
+            const q = (value) => JSON.stringify(value);
+            const MESSAGE = "You need an account to add to cart.";
+            const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+            const rgb = (hex) =>
+                `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+            const COLOURS = {
+                light: { body: "#f3efe4", card: "#fbf9f4", well: "#f7d0e1" },
+                dark: { body: "#255b35", card: "#326e43", well: "#85b837" },
+            };
+            const json = (res) => res.json();
+
+            // Admin API: tokens stay in this process and are never printed.
+            const login = await fetch(`${base}/users/login`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(seedLogin("admin")),
+            });
+            const adminHeaders = {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${(await login.json()).access}`,
+            };
+            const adminCall = (method, path, body) =>
+                fetch(`${base}${path}`, {
+                    method,
+                    headers: adminHeaders,
+                    body: body ? JSON.stringify(body) : undefined,
+                });
+            const mark = randomBytes(3).toString("hex");
+            const made = [];
+            const make = async (letter, price) => {
+                const res = await adminCall("POST", "/products", {
+                    name: `Verify Tin ${letter} ${mark}`,
+                    description: `Verify description ${letter} ${mark}`,
+                    price,
+                });
+                const body = await res.json();
+                made.push(body);
+                return { status: res.status, product: body };
+            };
+
+            const text = (selector) =>
+                page.run(`document.querySelector(${q(selector)})?.textContent.trim() ?? null`);
+            const open = async (path, ready) => {
+                await page.navigate(at(path));
+                await page.waitFor(ready, 15000);
+                await settle(page);
+            };
+
+            try {
+                const a = await make("A", 1234.5);
+                const b = await make("B", 38);
+                const c = await make("C", 99);
+                const archived = await adminCall("PATCH", `/products/${c.product._id}/archive`);
+                checks.push({
+                    check: "admin API: two products created (201), a third created and archived (200)",
+                    ok:
+                        a.status === 201 &&
+                        b.status === 201 &&
+                        c.status === 201 &&
+                        archived.status === 200,
+                    detail: `create ${a.status}/${b.status}/${c.status}, archive ${archived.status}`,
+                });
+
+                const bad = await fetch(`${base}/products/nope`);
+                const none = await fetch(`${base}/products/000000000000000000000000`);
+                const stillThere = await fetch(`${base}/products/${c.product._id}`);
+                checks.push({
+                    check: "API: 400 Invalid product ID, 404 Product not found, archived id still 200 with isActive false",
+                    ok:
+                        bad.status === 400 &&
+                        (await json(bad)).error === "Invalid product ID" &&
+                        none.status === 404 &&
+                        (await json(none)).error === "Product not found" &&
+                        stillThere.status === 200 &&
+                        (await json(stillThere)).isActive === false,
+                    detail: `${bad.status} / ${none.status} / ${stillThere.status}`,
+                });
+
+                for (const theme of ["light", "dark"]) {
+                    const check = (name, ok, detail) =>
+                        checks.push({ check: `${theme}: ${name}`, ok, detail });
+                    const want = COLOURS[theme];
+
+                    await page.navigate(BASE);
+                    await page.run(
+                        `localStorage.clear(); localStorage.setItem("theme", "${theme}")`,
+                    );
+                    const errorsBefore = page.consoleErrors.length;
+                    const seen = net.responses.length;
+                    await open("/", ".cm-product-card");
+
+                    // AC1: exactly the API's active set.
+                    const list = await json(await fetch(`${base}/products/active`));
+                    const call = net.responses
+                        .slice(seen)
+                        .find((r) => r.url === `${base}/products/active`);
+                    check(
+                        "browser GET /products/active is 200",
+                        call?.status === 200,
+                        `status ${call?.status ?? "no call seen"}`,
+                    );
+                    const cards =
+                        await page.run(`[...document.querySelectorAll(".cm-product-card")].map((card) => {
+                        const shown = [...card.querySelectorAll("img")].filter((i) => getComputedStyle(i).display !== "none");
+                        const img = shown.length === 1 ? shown[0] : null;
+                        const rect = card.getBoundingClientRect();
+                        return {
+                            href: card.getAttribute("href"),
+                            name: card.querySelector(".cm-product-name")?.textContent.trim(),
+                            description: card.querySelector(".cm-product-description")?.textContent.trim(),
+                            price: card.querySelector(".cm-product-price")?.textContent.trim(),
+                            tin: img ? { loaded: img.complete && img.naturalWidth > 0, src: img.currentSrc.split("/").pop() } : null,
+                            height: Math.round(rect.height),
+                            width: Math.round(rect.width),
+                            left: Math.round(rect.left),
+                            top: Math.round(rect.top),
+                            card: getComputedStyle(card).backgroundColor,
+                            well: getComputedStyle(card.querySelector(".cm-product-well")).backgroundColor,
+                        };
+                    })`);
+                    check(
+                        "cards are exactly the API's active products (same set, same order, same count)",
+                        JSON.stringify(cards.map((x) => x.name)) ===
+                            JSON.stringify(list.map((p) => p.name)) && cards.length >= 3,
+                        `${cards.length} cards, API ${list.length}`,
+                    );
+                    check(
+                        "the two new active products show, the archived one does not",
+                        cards.some((x) => x.name === a.product.name) &&
+                            cards.some((x) => x.name === b.product.name) &&
+                            !cards.some((x) => x.name === c.product.name) &&
+                            !(await page.run(`document.body.textContent`)).includes(c.product.name),
+                        `archived name present on page: ${(await page.run(`document.body.textContent`)).includes(c.product.name)}`,
+                    );
+
+                    // AC2: name, description, price per card, from the API.
+                    const mismatches = cards.flatMap((x, i) => {
+                        const p = list[i];
+                        const same =
+                            x.name === p.name &&
+                            x.description === p.description &&
+                            x.price === usd.format(p.price) &&
+                            x.href === `/products/${p._id}`;
+                        return same ? [] : [`${i}: ${JSON.stringify(x)}`];
+                    });
+                    check(
+                        "every card's name, description, price (USD) and link equal the API",
+                        mismatches.length === 0,
+                        mismatches[0] ??
+                            `${cards.length} cards match; ${a.product.name} ${usd.format(1234.5)}`,
+                    );
+
+                    // AC5/AC6: layout and tokens.
+                    const cols = await page.run(
+                        `getComputedStyle(document.querySelector(".cm-product-grid")).gridTemplateColumns.split(" ").length`,
+                    );
+                    const firstRow = cards.filter((x) => x.top === cards[0].top).length;
+                    check(
+                        `${width >= 992 ? 4 : 2} columns at ${width}`,
+                        cols === (width >= 992 ? 4 : 2) &&
+                            firstRow === Math.min(cols, cards.length),
+                        `grid ${cols} columns, ${firstRow} cards in the first row`,
+                    );
+                    check(
+                        "exactly one tin image is visible in every card, and it is loaded",
+                        cards.every((x) => x.tin?.loaded),
+                        [...new Set(cards.map((x) => x.tin?.src))].join(", "),
+                    );
+                    check(
+                        "the tin follows the theme",
+                        cards.every((x) =>
+                            x.tin?.src.startsWith(theme === "dark" ? "tin-dark-leaf" : "tin-light"),
+                        ),
+                        cards[0].tin?.src,
+                    );
+                    check(
+                        "every card is at least 44px high and wide",
+                        cards.every((x) => x.height >= 44 && x.width >= 44),
+                        `smallest ${Math.min(...cards.map((x) => x.height))}px high`,
+                    );
+                    const body = await page.run(`getComputedStyle(document.body).backgroundColor`);
+                    check(
+                        "body, card and well colours are the theme's tokens",
+                        body === rgb(want.body) &&
+                            cards.every(
+                                (x) => x.card === rgb(want.card) && x.well === rgb(want.well),
+                            ),
+                        `body ${body}, card ${cards[0].card}, well ${cards[0].well}`,
+                    );
+                    const hero = await page.run(`(() => {
+                        const h1 = document.querySelector("main .cm-hero h1");
+                        const tag = document.querySelector("main .cm-hero .cm-hero-tagline");
+                        const box = h1?.getBoundingClientRect();
+                        const tbox = tag?.getBoundingClientRect();
+                        return {
+                            word: h1?.textContent.trim() ?? "",
+                            wordColor: h1 ? getComputedStyle(h1).color : "",
+                            wordWide: box ? box.width > 0 && box.height > 0 : false,
+                            wordSize: h1 ? parseFloat(getComputedStyle(h1).fontSize) : 0,
+                            tagline: tag?.textContent.trim() ?? "",
+                            tagColor: tag ? getComputedStyle(tag).color : "",
+                            tagBelow: box && tbox ? tbox.top >= box.bottom - 1 : false,
+                            tagSize: tag ? parseFloat(getComputedStyle(tag).fontSize) : 0,
+                        };
+                    })()`);
+                    check("hero h1 is the word MATCHA", hero.word === "MATCHA", hero.word);
+                    check(
+                        "hero word is visible, in --hero-heading #345c36",
+                        hero.wordWide && hero.wordColor === rgb("#345c36"),
+                        `${hero.wordColor}, visible ${hero.wordWide}`,
+                    );
+                    check(
+                        "hero word is giant and the tagline is smaller, under it",
+                        hero.wordSize >= 56 && hero.tagSize < hero.wordSize / 2 && hero.tagBelow,
+                        `word ${hero.wordSize}px, tagline ${hero.tagSize}px, below ${hero.tagBelow}`,
+                    );
+                    check("hero tagline is the approved copy", hero.tagline === HERO, hero.tagline);
+                    check(
+                        "hero tagline is --on-fill #1e3522",
+                        hero.tagColor === rgb("#1e3522"),
+                        hero.tagColor,
+                    );
+                    const overflow = await page.run(
+                        `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
+                    );
+                    check("no horizontal scroll", overflow <= 0, `overflow ${overflow}px`);
+                    screenshots.push(await shot(`catalog-${theme}-${width}`, { full: true }));
+
+                    // The hero word must stay whole between the frame widths: its text ends at or
+                    // left of the bowl and inside the hero. 992 and 1024 are where it broke.
+                    for (const extra of [992, 1024, 1200]) {
+                        await page.setWidth(extra);
+                        await settle(page);
+                        const fit = await page.run(`(() => {
+                            const h1 = document.querySelector("main .cm-hero h1");
+                            const range = document.createRange();
+                            range.selectNodeContents(h1);
+                            const text = range.getBoundingClientRect();
+                            const bowl = document.querySelector("main .cm-hero-bowl").getBoundingClientRect();
+                            const hero = document.querySelector("main .cm-hero").getBoundingClientRect();
+                            return {
+                                right: Math.round(text.right),
+                                bowl: Math.round(bowl.left),
+                                hero: Math.round(hero.right),
+                                size: parseFloat(getComputedStyle(h1).fontSize),
+                                scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                            };
+                        })()`);
+                        check(
+                            `hero word MATCHA fits left of the bowl and inside the hero at ${extra}`,
+                            fit.right <= fit.bowl && fit.right <= fit.hero && fit.scroll <= 0,
+                            `${fit.size}px, text right ${fit.right}, bowl left ${fit.bowl}, hero right ${fit.hero}, scroll ${fit.scroll}`,
+                        );
+                    }
+                    await page.setWidth(width);
+                    await settle(page);
+
+                    // AC3: card 2 opens its own product.
+                    const second = list[1];
+                    const detailSeen = net.responses.length;
+                    await page.run(`document.querySelectorAll(".cm-product-card")[1].click()`);
+                    await page.until(
+                        `location.pathname === ${q(`/products/${second._id}`)}`,
+                        "the second card to open its product",
+                        8000,
+                    );
+                    await page.waitFor(".cm-product-title", 15000);
+                    await settle(page);
+                    const detail = await json(await fetch(`${base}/products/${second._id}`));
+                    const shown = await page.run(`({
+                        h1: document.querySelector("main h1")?.textContent.trim(),
+                        description: document.querySelector(".cm-product-info .cm-product-description")?.textContent.trim(),
+                        price: document.querySelector(".cm-product-info .cm-product-price")?.textContent.trim(),
+                        align: ["main h1", ".cm-product-info .cm-product-description", ".cm-product-info .cm-product-price", ".cm-guest-block p"].map((s) => { const el = document.querySelector(s); return el ? getComputedStyle(el).textAlign : null; }),
+                        well: getComputedStyle(document.querySelector(".cm-product-well")).backgroundColor,
+                        tin: (() => { const shown = [...document.querySelectorAll(".cm-product-well img")].filter((i) => getComputedStyle(i).display !== "none"); return shown.length === 1 && shown[0].complete && shown[0].naturalWidth > 0; })(),
+                    })`);
+                    const detailCall = net.responses
+                        .slice(detailSeen)
+                        .find((r) => r.url === `${base}/products/${second._id}`);
+                    check(
+                        "card 2 opens /products/<its _id>; h1, description, price equal GET /products/<id>",
+                        shown.h1 === detail.name &&
+                            shown.description === detail.description &&
+                            shown.price === usd.format(detail.price),
+                        JSON.stringify(shown),
+                    );
+                    check(
+                        "only the product name is centred; description, price and guest message are left-aligned",
+                        shown.align[0] === "center" &&
+                            shown.align
+                                .slice(1)
+                                .every((a) => a === null || a === "start" || a === "left"),
+                        shown.align.join("/"),
+                    );
+                    check(
+                        "browser GET /products/<id> is 200",
+                        detailCall?.status === 200,
+                        `status ${detailCall?.status ?? "no call seen"}`,
+                    );
+                    check(
+                        "product well uses the theme's wash and shows the tin",
+                        shown.well === rgb(want.well) && shown.tin,
+                        shown.well,
+                    );
+
+                    // AC4: guest sees the message and a Log in link, never Add to cart.
+                    const guest = await page.run(`(() => {
+                        const block = document.querySelector(".cm-guest-block");
+                        const link = block?.querySelector("a");
+                        const main = document.querySelector("main").textContent;
+                        return {
+                            message: block?.querySelector("p")?.textContent.trim() ?? null,
+                            link: link ? { text: link.textContent.trim(), href: link.getAttribute("href"), height: Math.round(link.getBoundingClientRect().height) } : null,
+                            addToCart: main.replace(${q(MESSAGE)}, "").toLowerCase().includes("add to cart"),
+                            buttons: document.querySelectorAll("main button").length,
+                            primaries: document.querySelectorAll("main .btn-primary").length,
+                            back: document.querySelector(".cm-back")?.getAttribute("href"),
+                            backHeight: Math.round(document.querySelector(".cm-back")?.getBoundingClientRect().height ?? 0),
+                        };
+                    })()`);
+                    check(
+                        "guest sees the exact account message",
+                        guest.message === MESSAGE,
+                        String(guest.message),
+                    );
+                    check(
+                        "guest sees one primary Log in link to /login (44px+), no Add to cart text, no button",
+                        guest.link?.text === "Log in" &&
+                            guest.link.href === "/login" &&
+                            guest.link.height >= 44 &&
+                            guest.primaries === 1 &&
+                            !guest.addToCart &&
+                            guest.buttons === 0,
+                        JSON.stringify(guest),
+                    );
+                    check(
+                        "Back to shop link is / and at least 44px high",
+                        guest.back === "/" && guest.backHeight >= 44,
+                        `${guest.back}, ${guest.backHeight}px`,
+                    );
+                    const pOverflow = await page.run(
+                        `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
+                    );
+                    check(
+                        "product page: no horizontal scroll",
+                        pOverflow <= 0,
+                        `overflow ${pOverflow}px`,
+                    );
+                    check(
+                        "no console errors on catalog and product page",
+                        page.consoleErrors.length === errorsBefore,
+                        page.consoleErrors.slice(errorsBefore, errorsBefore + 3).join(" | ") ||
+                            "none",
+                    );
+                    screenshots.push(await shot(`product-guest-${theme}-${width}`, { full: true }));
+
+                    await page.run(`document.querySelector(".cm-guest-block a").click()`);
+                    await page.until(
+                        `location.pathname === "/login"`,
+                        "Log in to open /login",
+                        8000,
+                    );
+                    check("Log in link lands on /login", true, await page.run(`location.pathname`));
+
+                    await open(`/products/${second._id}`, ".cm-product-title");
+                    await page.run(`document.querySelector(".cm-back").click()`);
+                    await page.until(`location.pathname === "/"`, "Back to shop to reach /", 8000);
+                    check("Back to shop returns to /", true, await page.run(`location.pathname`));
+
+                    // Bad and unknown ids show the server's text.
+                    await open("/products/nope", ".cm-error");
+                    check(
+                        "bad id shows Invalid product ID",
+                        (await text(".cm-error")) === "Invalid product ID",
+                        String(await text(".cm-error")),
+                    );
+                    await open("/products/000000000000000000000000", ".cm-error");
+                    check(
+                        "unknown id shows Product not found",
+                        (await text(".cm-error")) === "Product not found",
+                        String(await text(".cm-error")),
+                    );
+
+                    // A signed-in shopper sees neither the message nor a button.
+                    const shopperLogin = await fetch(`${base}/users/login`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(seedLogin("shopper")),
+                    });
+                    const token = (await shopperLogin.json()).access;
+                    await page.run(`localStorage.setItem("token", ${q(token)})`);
+                    await open(`/products/${second._id}`, ".cm-product-title");
+                    const shopper = await page.run(`({
+                        message: document.querySelector("main").textContent.includes(${q(MESSAGE)}),
+                        guestBlock: !!document.querySelector(".cm-guest-block"),
+                        buttons: document.querySelectorAll("main button").length,
+                        logIn: [...document.querySelectorAll("main a")].some((x) => x.textContent.trim() === "Log in"),
+                        nav: [...document.querySelectorAll(".cm-nav .navbar-nav > *")].map((el) => el.textContent.trim()),
+                    })`);
+                    check(
+                        "seeded shopper: no account message, no Log in link, no button",
+                        shopperLogin.status === 200 &&
+                            !shopper.message &&
+                            !shopper.guestBlock &&
+                            !shopper.logIn &&
+                            shopper.buttons === 0,
+                        JSON.stringify(shopper),
+                    );
+                    await page.run(`localStorage.clear()`);
+                }
+
+                return { width, ok: checks.every((x) => x.ok), checks, screenshots };
+            } finally {
+                // Cleanup: the test products leave the shop (archived), the rest of the DB is untouched.
+                for (const product of made) {
+                    if (product?._id) await adminCall("PATCH", `/products/${product._id}/archive`);
+                }
+                net.close();
+                await page.run(`localStorage.clear()`).catch(() => {});
             }
         },
     },
@@ -1344,16 +1779,22 @@ const flows = {
                     body: await css("body", "backgroundColor"),
                     nav: await css("nav.cm-nav", "backgroundColor"),
                     hero: await css(".hero-band", "backgroundColor"),
-                    heroText: await css(".hero-band h1", "color"),
+                    heroWord: await css(".hero-band h1", "color"),
+                    heroTagline: await css(".hero-band .cm-hero-tagline", "color"),
                     footer: await css("footer.cm-footer", "backgroundColor"),
                 };
                 check("dark: body is #255b35", dark.body === rgb("#255b35"), dark.body);
                 check("dark: nav is #255b35", dark.nav === rgb("#255b35"), dark.nav);
                 check("dark: hero panel is #e289b3", dark.hero === rgb("#e289b3"), dark.hero);
                 check(
-                    "dark: hero text is #1e3522",
-                    dark.heroText === rgb("#1e3522"),
-                    dark.heroText,
+                    "dark: hero word is #345c36",
+                    dark.heroWord === rgb("#345c36"),
+                    dark.heroWord,
+                );
+                check(
+                    "dark: hero tagline is #1e3522",
+                    dark.heroTagline === rgb("#1e3522"),
+                    dark.heroTagline,
                 );
                 check("dark: footer is #1c472a", dark.footer === rgb("#1c472a"), dark.footer);
                 const toggleColor = await css(".cm-theme-toggle", "color");
