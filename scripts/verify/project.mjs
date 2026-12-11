@@ -748,7 +748,7 @@ const flows = {
         },
     },
     "admin-products": {
-        about: "Admin Products dashboard against the local server (list, ECA-15; add product, ECA-14): admin API makes two active products and one archived product; /admin (seed admin) lists exactly GET /products/all (active and inactive, same order and count), each row's name, description, USD price and Active/Inactive chip equal the API, table with NAME/DESCRIPTION/PRICE/STATUS at 1440, cards without a header at 390, Description column gone at 800, no sideways scroll, surface and chip colours are theme tokens; seeded shopper on /admin lands on / and the API answers 403; a 403 from the page's own GET /products/all sends the user to /; ADD PRODUCT opens the pop-up (dialog roles, labels, scrim, focus in, Esc and x close, focus back), an empty name, an empty description and a price of -1 each show an error and send no POST /products, a valid product is sent with the price as a JSON number and shows the green saved banner and the new row (name, description, USD price equal the API), price 0 is accepted, the server's 400 and 403 texts for what the client blocks; light and dark.",
+        about: "Admin Products dashboard against the local server (list, ECA-15; add product, ECA-14; edit product, ECA-16): admin API makes two active products and one archived product; /admin (seed admin) lists exactly GET /products/all (active and inactive, same order and count), each row's name, description, USD price and Active/Inactive chip equal the API, table with NAME/DESCRIPTION/PRICE/STATUS at 1440, cards without a header at 390, Description column gone at 800, no sideways scroll, surface and chip colours are theme tokens; seeded shopper on /admin lands on / and the API answers 403; a 403 from the page's own GET /products/all sends the user to /; ADD PRODUCT opens the pop-up (dialog roles, labels, scrim, focus in, Esc and x close, focus back), an empty name, an empty description and a price of -1 each show an error and send no POST /products, a valid product is sent with the price as a JSON number and shows the green saved banner and the new row (name, description, USD price equal the API), price 0 is accepted, the server's 400 and 403 texts for what the client blocks; EDIT on a row opens the same pop-up titled EDIT PRODUCT with the fields equal to GET /products/:id, an empty name, an empty description, -1 and abc each show an error and send no PATCH, Cancel and Esc after typing change nothing and focus returns to that row's EDIT, a valid change sends one PATCH /products/<id>/update with the price as a JSON number, shows the saved banner and the new row (equal to the API, same document, no reload), price 0 is accepted, the server's PATCH answers (200/400/401/403/404 texts), Actions column at 1440 and cards with EDIT at 390 (44px hit area, no sideways scroll); light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -903,6 +903,65 @@ const flows = {
                     detail: `${noTokenPost.status} / ${asShopperPost.status}`,
                 });
 
+                // ECA-16: the server's answers for PATCH /products/:productId/update.
+                const probe = (await make("P", 5)).product;
+                const patchTo = (id, body, token = admin.token) =>
+                    call("PATCH", `/products/${id}/update`, token, body);
+                const okPatch = await patchTo(probe._id, {
+                    name: `ECA-16 api ${mark}`,
+                    description: "ECA-16 api description",
+                    price: 12.5,
+                });
+                const okBody = await json(okPatch);
+                const probeNow = await json(await call("GET", `/products/${probe._id}`));
+                checks.push({
+                    check: "API: PATCH /products/<id>/update is 200 { success: true, message } and GET /products/<id> shows the saved values",
+                    ok:
+                        okPatch.status === 200 &&
+                        okBody.success === true &&
+                        okBody.message === "Product updated successfully" &&
+                        probeNow.name === `ECA-16 api ${mark}` &&
+                        probeNow.description === "ECA-16 api description" &&
+                        probeNow.price === 12.5,
+                    detail: `${okPatch.status} ${JSON.stringify(okBody)}; price ${probeNow.price}`,
+                });
+                const patchTries = [
+                    ["price as text", { price: "12.5" }, "Price must be a non-negative number"],
+                    ["price -1", { price: -1 }, "Price must be a non-negative number"],
+                    ["empty name", { name: "" }, "Name must be a non-empty string"],
+                    [
+                        "empty description",
+                        { description: "" },
+                        "Description must be a non-empty string",
+                    ],
+                ];
+                for (const [label, body, text] of patchTries) {
+                    const res = await patchTo(probe._id, body);
+                    const got = await json(res);
+                    checks.push({
+                        check: `API: PATCH update with ${label} is 400 { error: "${text}" }`,
+                        ok: res.status === 400 && got.error === text,
+                        detail: `${res.status} ${JSON.stringify(got)}`,
+                    });
+                }
+                const badId = await patchTo("not-an-id", { price: 1 });
+                const noProduct = await patchTo("000000000000000000000000", { price: 1 });
+                const noProductBody = await json(noProduct);
+                const patchShopper = await patchTo(probe._id, { price: 1 }, shopper.token);
+                const patchNoToken = await patchTo(probe._id, { price: 1 }, null);
+                const probeAfter = await json(await call("GET", `/products/${probe._id}`));
+                checks.push({
+                    check: "API: PATCH update is 400 for a bad id, 404 { error: Product not found } for an unknown id, 403 for the seed shopper, 401 without a token; none of them changed the product",
+                    ok:
+                        badId.status === 400 &&
+                        noProduct.status === 404 &&
+                        noProductBody.error === "Product not found" &&
+                        patchShopper.status === 403 &&
+                        patchNoToken.status === 401 &&
+                        probeAfter.price === 12.5,
+                    detail: `${badId.status} / ${noProduct.status} / ${patchShopper.status} / ${patchNoToken.status}; price still ${probeAfter.price}`,
+                });
+
                 for (const theme of ["light", "dark"]) {
                     const check = (name, ok, detail) =>
                         checks.push({ check: `${theme}: ${name}`, ok, detail });
@@ -993,18 +1052,20 @@ const flows = {
                         layout.roles.join("/"),
                     );
                     check(
-                        "one control in the list view: ADD PRODUCT (EDIT and the switch are ECA-16/17)",
-                        layout.controls.length === 1 && /^add product$/i.test(layout.controls[0]),
-                        JSON.stringify(layout.controls),
+                        "controls in the list view: ADD PRODUCT, then one EDIT per row (the switch is ECA-17)",
+                        layout.controls.length === rows.length + 1 &&
+                            /^add product$/i.test(layout.controls[0]) &&
+                            layout.controls.slice(1).every((x) => /^edit$/i.test(x)),
+                        `${layout.controls.length} controls for ${rows.length} rows`,
                     );
                     if (width >= 768) {
                         check(
-                            "header row shows NAME / DESCRIPTION / PRICE / STATUS (Description from 1024)",
+                            "header row shows NAME / DESCRIPTION / PRICE / STATUS / ACTIONS (Description from 1024)",
                             JSON.stringify(layout.headers) ===
                                 JSON.stringify(
                                     width >= 1024
-                                        ? ["NAME", "DESCRIPTION", "PRICE", "STATUS"]
-                                        : ["NAME", "PRICE", "STATUS"],
+                                        ? ["NAME", "DESCRIPTION", "PRICE", "STATUS", "ACTIONS"]
+                                        : ["NAME", "PRICE", "STATUS", "ACTIONS"],
                                 ),
                             layout.headers.join(" / "),
                         );
@@ -1019,7 +1080,7 @@ const flows = {
                         check(
                             "no table header; one card per row, stacked, same width, chip inside the card",
                             layout.headDisplay === "none" &&
-                                rows.every((r) => r.display === "block") &&
+                                rows.every((r) => r.display === "grid") &&
                                 rows.every(
                                     (r, i) =>
                                         i === 0 || r.top >= rows[i - 1].top + rows[i - 1].height,
@@ -1449,8 +1510,341 @@ const flows = {
                             )) === `${nameZ} saved.`,
                         `${zeroBody.price} / ${zero?.price} / ${zeroRow?.price}`,
                     );
+                    // ECA-16: EDIT opens the same pop-up in edit mode.
+                    const nameE = `ECA-16 ${theme} ${width} ${mark}`;
+                    const madeE = await call("POST", "/products", admin.token, {
+                        name: nameE,
+                        description: `ECA-16 description ${theme} ${width} ${mark}`,
+                        price: 38,
+                    });
+                    const productE = await json(madeE);
+                    if (productE?._id) made.push(productE);
                     check(
-                        "no console errors through the add flow",
+                        "admin API: the product to edit was created (201)",
+                        madeE.status === 201 && !!productE._id,
+                        `${madeE.status}`,
+                    );
+                    await open("/admin", ".cm-admin-table");
+                    await page.waitFor(".cm-admin-table tbody tr", 15000);
+                    await page.run(`window.__eca16 = "same document"`);
+                    const patches = () =>
+                        net.requests.filter(
+                            (r) => r.method === "PATCH" && r.url.endsWith("/update"),
+                        );
+                    const patchesBefore = patches().length;
+                    const rowFor = (name) =>
+                        `[...document.querySelectorAll(".cm-admin-table tbody tr")].find((r) => r.querySelector(".cm-admin-name").textContent.trim() === ${q(name)})`;
+                    const openEdit = async (name) => {
+                        await page.run(`(() => {
+                            const btn = (${rowFor(name)}).querySelector(".cm-admin-edit");
+                            btn.focus();
+                            btn.click();
+                        })()`);
+                        await page.waitFor("[role=dialog]", 5000);
+                        await sleep(150);
+                    };
+                    const fieldValues = () =>
+                        page.run(`({
+                            name: document.querySelector("#product-name").value,
+                            description: document.querySelector("#product-description").value,
+                            price: document.querySelector("#product-price").value,
+                        })`);
+                    const apiOne = async (id) => json(await call("GET", `/products/${id}`));
+                    const focusLabel = () =>
+                        page.run(`document.activeElement?.getAttribute("aria-label") ?? null`);
+
+                    await openEdit(nameE);
+                    f = await formFacts();
+                    let values = await fieldValues();
+                    let now = await apiOne(productE._id);
+                    check(
+                        "EDIT opens a modal dialog titled EDIT PRODUCT with NAME / DESCRIPTION / PRICE (USD) and CANCEL + SAVE CHANGES",
+                        f.role === "dialog" &&
+                            f.modal === "true" &&
+                            /^edit product$/i.test(f.title) &&
+                            JSON.stringify(f.labels.map((x) => x.toUpperCase())) ===
+                                JSON.stringify(["NAME", "DESCRIPTION", "PRICE (USD)"]) &&
+                            JSON.stringify(f.buttons.map((x) => x.toUpperCase())) ===
+                                JSON.stringify(["CANCEL", "SAVE CHANGES"]),
+                        JSON.stringify({ t: f.title, l: f.labels, b: f.buttons }),
+                    );
+                    check(
+                        "the fields hold GET /products/<id>: name, description, price as 38.00",
+                        values.name === now.name &&
+                            values.description === now.description &&
+                            values.price === Number(now.price).toFixed(2) &&
+                            values.price === "38.00",
+                        JSON.stringify(values),
+                    );
+                    check(
+                        "focus is on NAME, the page behind is inert, every dialog button is at least 44x44, no sideways scroll",
+                        f.focus === "product-name" &&
+                            f.inert &&
+                            f.hits.every(([w, h]) => w >= 44 && h >= 44) &&
+                            f.scroll <= 0,
+                        `focus ${f.focus}, inert ${f.inert}, ${JSON.stringify(f.hits)}, scroll ${f.scroll}`,
+                    );
+                    screenshots.push(await shot(`admin-edit-form-${theme}-${width}`));
+
+                    // AC3: bad values show an error and send no PATCH.
+                    const badEdit = [
+                        ["empty name", ["", nameE, "5"], "product-name", "Name is required."],
+                        [
+                            "empty description",
+                            [nameE, "   ", "5"],
+                            "product-description",
+                            "Description is required.",
+                        ],
+                        [
+                            "price -1",
+                            [nameE, "Shaded.", "-1"],
+                            "product-price",
+                            "Price must be a number of 0 or more.",
+                        ],
+                        [
+                            "price abc",
+                            [nameE, "Shaded.", "abc"],
+                            "product-price",
+                            "Price must be a number of 0 or more.",
+                        ],
+                    ];
+                    for (const [label, vals, id, text] of badEdit) {
+                        await fillForm(...vals);
+                        await submitForm();
+                        f = await formFacts();
+                        check(
+                            `edit with ${label}: error "${text}" on the field, aria-invalid, form stays open, focus on the field`,
+                            f.errs.length === 1 &&
+                                f.errs[0] === text &&
+                                f.invalid.length === 1 &&
+                                f.invalid[0] === id &&
+                                f.focus === id,
+                            JSON.stringify({ errs: f.errs, invalid: f.invalid, focus: f.focus }),
+                        );
+                    }
+                    check(
+                        "the four bad edits sent no PATCH (Network requests)",
+                        patches().length === patchesBefore,
+                        `${patches().length - patchesBefore} PATCH requests`,
+                    );
+                    await fillForm("", "", "-1");
+                    await submitForm();
+                    f = await formFacts();
+                    check(
+                        "all three bad at once: three errors, still no PATCH",
+                        f.errs.length === 3 && patches().length === patchesBefore,
+                        JSON.stringify(f.errs),
+                    );
+                    screenshots.push(await shot(`admin-edit-errors-${theme}-${width}`));
+
+                    // AC1: Cancel and Esc after typing change nothing; focus returns to that row's EDIT.
+                    for (const how of ["esc", "cancel"]) {
+                        await fillForm("Typed and dropped", "Typed text", "1");
+                        const closed = await closeWith(how);
+                        now = await apiOne(productE._id);
+                        const rowNow = (await rowsFacts()).find((r) => r.name === nameE);
+                        check(
+                            `${how === "esc" ? "Esc" : "CANCEL"} after typing: form closed, focus back on Edit ${nameE}, row and API unchanged, no PATCH`,
+                            !closed.open &&
+                                !closed.inert &&
+                                (await focusLabel()) === `Edit ${nameE}` &&
+                                now.name === nameE &&
+                                rowNow?.price === usd.format(38) &&
+                                patches().length === patchesBefore,
+                            JSON.stringify({ closed, focus: await focusLabel() }),
+                        );
+                        await openEdit(nameE);
+                        values = await fieldValues();
+                        check(
+                            `reopened after ${how === "esc" ? "Esc" : "CANCEL"}: fields are the saved values again (typed text did not leak)`,
+                            values.name === nameE && values.price === "38.00",
+                            JSON.stringify(values),
+                        );
+                    }
+
+                    // AC2 + AC5 + AC6: a valid change, one PATCH, price as a JSON number.
+                    const nameN = `ECA-16 edited ${theme} ${width} ${mark}`;
+                    const descN = `ECA-16 new description ${theme} ${width} ${mark}`;
+                    const listBeforeEdit = listCalls();
+                    const respBeforeEdit = net.responses.length;
+                    await fillForm(`  ${nameN}  `, descN, "19.5");
+                    await submitForm();
+                    await page.waitFor(".cm-saved", 10000);
+                    await sleep(500);
+                    const sentEdit = patches().slice(patchesBefore);
+                    const editBody = sentEdit[0]?.postData
+                        ? JSON.parse(sentEdit[0].postData)
+                        : null;
+                    const patched = net.responses
+                        .slice(respBeforeEdit)
+                        .find(
+                            (r) =>
+                                r.url === `${base}/products/${productE._id}/update` &&
+                                r.type !== "Preflight",
+                        );
+                    check(
+                        "exactly one PATCH to /products/<id>/update, body price is a JSON number, name is trimmed",
+                        sentEdit.length === 1 &&
+                            sentEdit[0].url === `${base}/products/${productE._id}/update` &&
+                            editBody !== null &&
+                            typeof editBody.price === "number" &&
+                            editBody.price === 19.5 &&
+                            editBody.name === nameN &&
+                            editBody.description === descN,
+                        JSON.stringify(editBody),
+                    );
+                    check(
+                        "the browser's PATCH answered 200",
+                        patched?.status === 200,
+                        patched?.status ?? "no PATCH response seen",
+                    );
+                    now = await apiOne(productE._id);
+                    const allNow = await json(await call("GET", "/products/all", admin.token));
+                    const inAll = allNow.find((x) => x._id === productE._id);
+                    check(
+                        "API: GET /products/<id> and /products/all show the new name, description and price 19.5",
+                        now.name === nameN &&
+                            now.description === descN &&
+                            now.price === 19.5 &&
+                            inAll?.name === nameN &&
+                            inAll?.price === 19.5 &&
+                            now.isActive === true,
+                        JSON.stringify({ price: now.price, isActive: now.isActive }),
+                    );
+                    const savedE = await page.run(`(() => {
+                        const el = document.querySelector(".cm-saved");
+                        const t = document.querySelector(".cm-admin-table").getBoundingClientRect();
+                        const b = el.getBoundingClientRect();
+                        const cs = getComputedStyle(el);
+                        return {
+                            text: el.textContent.trim(), role: el.getAttribute("role"),
+                            bg: cs.backgroundColor, color: cs.color, above: b.bottom <= t.top,
+                            open: !!document.querySelector("[role=dialog]"),
+                            inert: !!document.querySelector(".cm-admin [inert]"),
+                            sameDocument: window.__eca16 === "same document",
+                        };
+                    })()`);
+                    check(
+                        `green banner "${nameN} saved." above the table (--tertiary, --on-fill text, role=status), the form closed, the page is live`,
+                        savedE.text === `${nameN} saved.` &&
+                            savedE.role === "status" &&
+                            savedE.bg === rgb(want.chip) &&
+                            savedE.color === rgb(ON_FILL) &&
+                            savedE.above &&
+                            !savedE.open &&
+                            !savedE.inert,
+                        JSON.stringify(savedE),
+                    );
+                    check(
+                        "no page reload: same document, one more GET /products/all, focus back on the row's EDIT",
+                        savedE.sameDocument &&
+                            listCalls() === listBeforeEdit + 1 &&
+                            (await focusLabel()) === `Edit ${nameN}`,
+                        `same document ${savedE.sameDocument}, ${listCalls() - listBeforeEdit} more list calls, focus ${await focusLabel()}`,
+                    );
+                    const rowsEdit = await rowsFacts();
+                    const rowN = rowsEdit.find((r) => r.name === nameN);
+                    check(
+                        "the row shows the same name, description and USD price as the API; the old name is gone",
+                        !!rowN &&
+                            rowN.description === descN &&
+                            rowN.price === usd.format(19.5) &&
+                            rowN.chip === "Active" &&
+                            !rowsEdit.some((r) => r.name === nameE),
+                        JSON.stringify(rowN ? { price: rowN.price, chip: rowN.chip } : null),
+                    );
+                    check(
+                        "rows are exactly the API's list again (same set, same order)",
+                        JSON.stringify(rowsEdit.map((r) => r.name)) ===
+                            JSON.stringify(allNow.map((x) => x.name)),
+                        `${rowsEdit.length} rows, API ${allNow.length}`,
+                    );
+                    screenshots.push(
+                        await shot(`admin-edit-saved-${theme}-${width}`, { full: true }),
+                    );
+
+                    // AC6: layout of the Actions column (desktop) and of the card (mobile).
+                    const lay = await page.run(`(() => {
+                        const row = ${rowFor(nameN)};
+                        const r = row.getBoundingClientRect();
+                        const btn = row.querySelector(".cm-admin-edit").getBoundingClientRect();
+                        const chip = row.querySelector(".cm-chip").getBoundingClientRect();
+                        const price = row.querySelector(".cm-admin-price").getBoundingClientRect();
+                        const edit = row.querySelector(".cm-admin-edit");
+                        const th = [...document.querySelectorAll(".cm-admin-table thead th")].find((x) => x.textContent.trim().toUpperCase() === "ACTIONS");
+                        return {
+                            btn: [btn.left, btn.right, btn.top, btn.bottom, btn.width, btn.height].map(Math.round),
+                            row: [r.left, r.right, r.top, r.bottom].map(Math.round),
+                            chipRight: Math.round(chip.right),
+                            priceMid: Math.round(price.top + price.height / 2),
+                            btnMid: Math.round(btn.top + btn.height / 2),
+                            btnColor: getComputedStyle(edit).color,
+                            nameColor: getComputedStyle(row.querySelector(".cm-admin-name")).color,
+                            btnBg: getComputedStyle(edit).backgroundColor,
+                            thVisible: !!th && getComputedStyle(th).display !== "none",
+                            thRight: th ? Math.round(th.getBoundingClientRect().right) : null,
+                            scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                        };
+                    })()`);
+                    check(
+                        "EDIT is at least 44x44, uses the text token, has no fill, and the page has no sideways scroll",
+                        lay.btn[4] >= 44 &&
+                            lay.btn[5] >= 44 &&
+                            lay.btnColor === lay.nameColor &&
+                            lay.btnBg === "rgba(0, 0, 0, 0)" &&
+                            lay.scroll <= 0,
+                        JSON.stringify(lay),
+                    );
+                    if (width >= 768) {
+                        check(
+                            "ACTIONS header is shown and EDIT sits in that column, right of the status chip, inside the row",
+                            lay.thVisible &&
+                                lay.btn[0] >= lay.chipRight &&
+                                lay.btn[1] <= lay.thRight + 24 &&
+                                lay.btn[1] <= lay.row[1] &&
+                                lay.btn[2] >= lay.row[2] &&
+                                lay.btn[3] <= lay.row[3],
+                            JSON.stringify(lay),
+                        );
+                    } else {
+                        check(
+                            "card: EDIT is at the bottom right, level with the price, inside the card",
+                            lay.btn[1] <= lay.row[1] &&
+                                lay.row[1] - lay.btn[1] <= 24 &&
+                                lay.btn[3] <= lay.row[3] &&
+                                lay.row[3] - lay.btn[3] <= 24 &&
+                                Math.abs(lay.btnMid - lay.priceMid) <= 24,
+                            JSON.stringify(lay),
+                        );
+                    }
+
+                    // AC5/AC6: price 0 is allowed on an edit too.
+                    const patchesBeforeZero = patches().length;
+                    await openEdit(nameN);
+                    await fillForm(nameN, descN, "0");
+                    await submitForm();
+                    await page.waitFor(".cm-saved", 10000);
+                    await sleep(500);
+                    const zeroEdit = patches().slice(patchesBeforeZero);
+                    const zeroEditBody = zeroEdit[0]?.postData
+                        ? JSON.parse(zeroEdit[0].postData)
+                        : null;
+                    now = await apiOne(productE._id);
+                    const zeroEditRow = (await rowsFacts()).find((r) => r.name === nameN);
+                    check(
+                        "edit to price 0: one PATCH with the number 0, API price 0, row shows $0.00, banner names the product",
+                        zeroEdit.length === 1 &&
+                            zeroEditBody?.price === 0 &&
+                            typeof zeroEditBody?.price === "number" &&
+                            now.price === 0 &&
+                            zeroEditRow?.price === usd.format(0) &&
+                            (await page.run(
+                                `document.querySelector(".cm-saved").textContent.trim()`,
+                            )) === `${nameN} saved.`,
+                        `${zeroEditBody?.price} / ${now.price} / ${zeroEditRow?.price}`,
+                    );
+                    check(
+                        "no console errors through the add and edit flow",
                         page.consoleErrors.length === errorsBefore,
                         page.consoleErrors.slice(errorsBefore, errorsBefore + 3).join(" | ") ||
                             "none",

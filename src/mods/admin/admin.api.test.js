@@ -5,9 +5,13 @@ import {
     allProducts,
     createdProduct201,
     forbidden403,
+    invalidIdError,
     nameRequired400,
+    notFoundError,
+    priceInvalid400,
+    updated200,
 } from "../../mocks/products.js";
-import { createProduct, listAll } from "./admin.api.js";
+import { createProduct, listAll, updateProduct } from "./admin.api.js";
 
 const original = api.defaults.adapter;
 afterEach(() => {
@@ -71,5 +75,38 @@ describe("admin.api createProduct", () => {
         const err = await createProduct(body).catch((e) => e);
         expect(err.response.status).toBe(403);
         expect(err.response.data).toEqual(forbidden403);
+    });
+});
+
+describe("admin.api updateProduct", () => {
+    const id = allProducts[0]._id;
+    const route = `PATCH /products/${id}/update`;
+    const body = { name: "Ceremonial Uji 30g", description: "New text.", price: 19.5 };
+
+    it("calls PATCH /products/<id>/update once with the price as a number and returns the 200 body", async () => {
+        const calls = [];
+        const sent = [];
+        const inner = fakeAdapter({ [route]: { status: 200, data: updated200 } }, calls);
+        api.defaults.adapter = (config) => {
+            sent.push(JSON.parse(config.data));
+            return inner(config);
+        };
+        expect(await updateProduct(id, body)).toEqual(updated200);
+        expect(calls).toEqual([route]);
+        expect(sent).toEqual([body]);
+        expect(typeof sent[0].price).toBe("number");
+    });
+
+    it.each([
+        [400, nameRequired400],
+        [400, priceInvalid400],
+        [400, invalidIdError],
+        [403, forbidden403],
+        [404, notFoundError],
+    ])("rejects with the server's %i body", async (status, data) => {
+        api.defaults.adapter = fakeAdapter({ [route]: { status, data } });
+        const err = await updateProduct(id, body).catch((e) => e);
+        expect(err.response.status).toBe(status);
+        expect(err.response.data).toEqual(data);
     });
 });

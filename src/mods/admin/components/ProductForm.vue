@@ -1,11 +1,14 @@
 <script setup>
     import { nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
     import { messageOf } from "../../../lib/apiError.js";
-    import { createProduct } from "../admin.api.js";
+    import { createProduct, updateProduct } from "../admin.api.js";
     import { toPayload, validateProduct } from "../validation.js";
 
-    // The shared pop-up form. Create mode now; ECA-16 adds a `product` prop for edit mode.
-    const props = defineProps({ open: { type: Boolean, default: false } });
+    // The shared pop-up form. Create mode without `product`; edit mode when a product is passed.
+    const props = defineProps({
+        open: { type: Boolean, default: false },
+        product: { type: Object, default: null },
+    });
     const emit = defineEmits(["saved", "close", "forbidden"]);
 
     const FIELDS = ["name", "description", "price"];
@@ -18,7 +21,10 @@
     let opener = null;
 
     function reset() {
-        for (const field of FIELDS) values[field] = "";
+        const current = props.product;
+        values.name = current ? current.name : "";
+        values.description = current ? current.description : "";
+        values.price = current ? Number(current.price).toFixed(2) : "";
         errors.value = {};
         banner.value = "";
         sending.value = false;
@@ -65,9 +71,17 @@
         }
         sending.value = true;
         try {
-            const product = await createProduct(toPayload(values));
-            sending.value = false;
-            emit("saved", product);
+            const payload = toPayload(values);
+            if (props.product) {
+                // The update answer has no product in it: hand back the edited one.
+                await updateProduct(props.product._id, payload);
+                sending.value = false;
+                emit("saved", { ...props.product, ...payload });
+            } else {
+                const created = await createProduct(payload);
+                sending.value = false;
+                emit("saved", created);
+            }
         } catch (err) {
             sending.value = false;
             // A 403 means this account is not an admin: the page sends the user to the shop.
@@ -115,7 +129,9 @@
             @keydown="onKeydown"
         >
             <div class="cm-modal-head">
-                <h2 id="product-form-title" class="h-anton cm-modal-title">Add product</h2>
+                <h2 id="product-form-title" class="h-anton cm-modal-title">
+                    {{ product ? "Edit product" : "Add product" }}
+                </h2>
                 <button
                     class="cm-modal-close"
                     type="button"
@@ -201,7 +217,7 @@
                         :disabled="sending"
                         :aria-busy="sending"
                     >
-                        Add product
+                        {{ product ? "Save changes" : "Add product" }}
                     </button>
                 </div>
             </form>

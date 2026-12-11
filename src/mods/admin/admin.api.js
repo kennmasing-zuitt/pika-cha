@@ -14,3 +14,12 @@ export async function createProduct({ name, description, price }) {
     const { data } = await api.post("/products", { name, description, price });
     return data;
 }
+
+// PATCH /products/:productId/update (admin only) { name, description, price: number }
+// -> 200 { success: true, message: "Product updated successfully" } (NOT the product: read it again).
+// 400 { error } for a bad id, empty name, empty description or a negative / non-number price,
+// 404 { error: "Product not found" }, 401 / 403 { message }.
+export async function updateProduct(id, { name, description, price }) {
+    const { data } = await api.patch(`/products/${id}/update`, { name, description, price });
+    return data;
+}

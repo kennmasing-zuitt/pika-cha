@@ -9,6 +9,7 @@ import {
     forbidden403,
     nameRequired400,
     serverError,
+    updated200,
 } from "../../mocks/products.js";
 import AdminPage from "./pages/AdminPage.vue";
 
@@ -201,6 +202,140 @@ describe("AdminPage", () => {
             await fillAndSubmit(wrapper);
             await wrapper.find(".btn-primary").trigger("click");
             expect(wrapper.find("[role=status]").exists()).toBe(false);
+        });
+    });
+
+    describe("edit product", () => {
+        const target = allProducts[1];
+        const route = `PATCH /products/${target._id}/update`;
+        const edited = {
+            ...target,
+            name: "Premium Kyoto 120g",
+            description: "Rounder.",
+            price: 19.5,
+        };
+
+        // GET /products/all answers the first list, then the second one after the PATCH.
+        function serveEdit({
+            patch,
+            lists = [allProducts, allProducts.map((p) => (p === target ? edited : p))],
+        }) {
+            const calls = [];
+            const queue = [...lists];
+            const inner = fakeAdapter({ [route]: patch }, calls);
+            api.defaults.adapter = (config) => {
+                if (config.method === "get" && config.url === "/products/all") {
+                    calls.push("GET /products/all");
+                    const next = queue.length > 1 ? queue.shift() : queue[0];
+                    return Promise.resolve({
+                        status: 200,
+                        statusText: "200",
+                        data: next,
+                        headers: {},
+                        config,
+                    });
+                }
+                return inner(config);
+            };
+            return calls;
+        }
+
+        const patch = { status: 200, data: updated200 };
+        const editButton = (wrapper) => wrapper.findAll(".cm-admin-edit")[1];
+        const openEdit = async (wrapper) => {
+            editButton(wrapper).element.focus();
+            await editButton(wrapper).trigger("click");
+            await flushPromises();
+        };
+        const typeAndSubmit = async (wrapper) => {
+            await wrapper.find("#product-name").setValue(edited.name);
+            await wrapper.find("#product-description").setValue(edited.description);
+            await wrapper.find("#product-price").setValue("19.5");
+            await wrapper.find("[role=dialog] form").trigger("submit");
+            await flushPromises();
+        };
+
+        it("EDIT opens the pop-up with that row's values and no banner", async () => {
+            serveEdit({ patch });
+            const { wrapper } = await mountAdmin();
+            await flushPromises();
+            await openEdit(wrapper);
+            expect(wrapper.find("#product-form-title").text()).toBe("Edit product");
+            expect(wrapper.find("#product-name").element.value).toBe(target.name);
+            expect(wrapper.find("#product-description").element.value).toBe(target.description);
+            expect(wrapper.find("#product-price").element.value).toBe("1200.00");
+            expect(wrapper.find("[inert]").exists()).toBe(true);
+            expect(wrapper.find("[role=status]").exists()).toBe(false);
+        });
+
+        it("after a 200 shows the banner, reads the list again and shows the new row", async () => {
+            const calls = serveEdit({ patch });
+            const { wrapper } = await mountAdmin();
+            await flushPromises();
+            await openEdit(wrapper);
+            await typeAndSubmit(wrapper);
+            expect(wrapper.find("[role=dialog]").exists()).toBe(false);
+            expect(wrapper.find("[role=status]").text()).toBe(`${edited.name} saved.`);
+            expect(calls).toEqual(["GET /products/all", route, "GET /products/all"]);
+            const row = wrapper.findAll("tbody tr")[1];
+            expect(row.find(".cm-admin-name").text()).toBe(edited.name);
+            expect(row.find(".cm-admin-description").text()).toBe(edited.description);
+            expect(row.find(".cm-admin-price").text()).toBe("$19.50");
+            expect(wrapper.findAll("tbody tr")).toHaveLength(allProducts.length);
+            expect(document.activeElement).toBe(wrapper.findAll(".cm-admin-edit")[1].element);
+        });
+
+        it("a 400 keeps the old row and shows the server text on the form", async () => {
+            const calls = serveEdit({ patch: { status: 400, data: nameRequired400 } });
+            const { wrapper } = await mountAdmin();
+            await flushPromises();
+            await openEdit(wrapper);
+            await typeAndSubmit(wrapper);
+            expect(wrapper.find("[role=dialog] .cm-banner-error").text()).toBe(
+                "Name must be a non-empty string",
+            );
+            expect(wrapper.find("[role=status]").exists()).toBe(false);
+            expect(calls.filter((c) => c === "GET /products/all")).toHaveLength(1);
+            expect(wrapper.findAll(".cm-admin-name")[1].text()).toBe(target.name);
+        });
+
+        it("Cancel and Esc leave the row alone and send nothing", async () => {
+            const calls = serveEdit({ patch });
+            const { wrapper } = await mountAdmin();
+            await flushPromises();
+            await openEdit(wrapper);
+            await wrapper.find("#product-name").setValue("Typed");
+            await wrapper.find(".cm-modal-actions .btn-secondary").trigger("click");
+            await flushPromises();
+            expect(wrapper.find("[role=dialog]").exists()).toBe(false);
+            expect(document.activeElement).toBe(editButton(wrapper).element);
+            await openEdit(wrapper);
+            await wrapper.find("[role=dialog]").trigger("keydown", { key: "Escape" });
+            await flushPromises();
+            expect(wrapper.find("[role=dialog]").exists()).toBe(false);
+            expect(wrapper.findAll(".cm-admin-name")[1].text()).toBe(target.name);
+            expect(calls).toEqual(["GET /products/all"]);
+        });
+
+        it("a 403 from the update sends the user to Home", async () => {
+            serveEdit({ patch: { status: 403, data: forbidden403 } });
+            const { wrapper, router } = await mountAdmin();
+            await flushPromises();
+            await openEdit(wrapper);
+            await typeAndSubmit(wrapper);
+            expect(router.currentRoute.value.name).toBe("Home");
+        });
+
+        it("ADD PRODUCT after an edit opens an empty create form", async () => {
+            serveEdit({ patch });
+            const { wrapper } = await mountAdmin();
+            await flushPromises();
+            await openEdit(wrapper);
+            await wrapper.find(".cm-modal-actions .btn-secondary").trigger("click");
+            await flushPromises();
+            await wrapper.find(".btn-primary").trigger("click");
+            expect(wrapper.find("#product-form-title").text()).toBe("Add product");
+            expect(wrapper.find("#product-name").element.value).toBe("");
         });
     });
 });

@@ -33,13 +33,26 @@ describe("ProductTable", () => {
         expect(chips[2].classes()).not.toContain("cm-chip-active");
     });
 
-    it("has the four column headers and no row for no products", () => {
+    it("has an EDIT button per row named after the product, and click emits the product", async () => {
+        const wrapper = mount(ProductTable, { props: { products: allProducts } });
+        const buttons = wrapper.findAll("tbody button.cm-admin-edit");
+        expect(buttons).toHaveLength(allProducts.length);
+        expect(buttons.map((b) => b.attributes("aria-label"))).toEqual(
+            allProducts.map((p) => `Edit ${p.name}`),
+        );
+        expect(buttons[0].text()).toBe("Edit");
+        await buttons[2].trigger("click");
+        expect(wrapper.emitted("edit")).toEqual([[allProducts[2]]]);
+    });
+
+    it("has the five column headers and no row for no products", () => {
         const wrapper = mount(ProductTable, { props: { products: [] } });
         expect(wrapper.findAll("th").map((h) => h.text())).toEqual([
             "Name",
             "Description",
             "Price",
             "Status",
+            "Actions",
         ]);
         expect(rows(wrapper)).toHaveLength(0);
     });
