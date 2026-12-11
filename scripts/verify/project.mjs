@@ -3671,7 +3671,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -4434,6 +4434,115 @@ const flows = {
                     );
                     screenshots.push(await shot(`cart-subtotal-${theme}-${width}`, { full: true }));
 
+                    // ---- ECA-22: TOTAL = the server's totalPrice = the sum of the row subtotals ----
+                    // The sum covers every line, the unknown one included: the server adds all subtotals.
+                    const toCents = (n) => Math.round(n * 100);
+                    const dollars = (s) => Number(s.replace(/[$,]/g, ""));
+                    const totalMoney = /^\$\d{1,3}(,\d{3})*\.\d{2}$/;
+                    const totalGeo = () =>
+                        page.run(`(() => {
+                            const r = (el) => el.getBoundingClientRect();
+                            const sum = document.querySelector(".cm-cart-summary");
+                            const line = sum.querySelector(".cm-cart-summary-total");
+                            const label = line.querySelector(".cm-cart-summary-total-label");
+                            const value = line.querySelector(".cm-cart-summary-total-value");
+                            const list = r(document.querySelector(".cm-cart-list"));
+                            const box = r(sum);
+                            const lineBox = r(line);
+                            const items = sum.querySelectorAll(".cm-cart-summary-line")[0];
+                            return {
+                                total: value.textContent.trim(),
+                                rowSums: [...document.querySelectorAll(".cm-cart-subtotal")].map((el) => el.textContent.trim()),
+                                font: getComputedStyle(value).fontVariantNumeric,
+                                color: getComputedStyle(value).color,
+                                labelColor: getComputedStyle(label).color,
+                                ruleColor: getComputedStyle(line).borderTopColor,
+                                ruleWidth: getComputedStyle(line).borderTopWidth,
+                                labelLeft: Math.round(r(label).left),
+                                valueRight: Math.round(r(value).right),
+                                lineLeft: Math.round(lineBox.left),
+                                lineRight: Math.round(lineBox.right),
+                                labelMid: Math.round((r(label).top + r(label).bottom) / 2),
+                                valueMid: Math.round((r(value).top + r(value).bottom) / 2),
+                                itemsBottom: Math.round(r(items).bottom),
+                                ruleTop: Math.round(lineBox.top),
+                                rightOf: box.left >= list.right - 1 && box.top < list.bottom,
+                                below: box.top >= list.bottom - 1,
+                                summaryW: Math.round(box.width),
+                                overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                            };
+                        })()`);
+                    const geo0 = await totalGeo();
+                    const cart0 = (
+                        await json(
+                            await fetch(`${base}/cart/get-cart`, {
+                                headers: as(shopperAuth.token),
+                            }),
+                        )
+                    ).cart;
+                    check(
+                        "ECA-22 API: GET /cart/get-cart (200) totalPrice == the sum of cartItems[].subtotal to the cent (all 3 lines)",
+                        cart0.cartItems.length === 3 &&
+                            toCents(cart0.totalPrice) ===
+                                cart0.cartItems.reduce((n, i) => n + toCents(i.subtotal), 0),
+                        JSON.stringify({
+                            total: cart0.totalPrice,
+                            subtotals: cart0.cartItems.map((i) => i.subtotal),
+                        }),
+                    );
+                    check(
+                        "ECA-22: TOTAL on the page == usd(GET totalPrice) == the sum of the 3 DOM row subtotals (cents); Items == the sum of quantities",
+                        geo0.total === usd.format(cart0.totalPrice) &&
+                            toCents(dollars(geo0.total)) ===
+                                geo0.rowSums.reduce((n, s) => n + toCents(dollars(s)), 0) &&
+                            geo0.rowSums.length === 3 &&
+                            JSON.stringify(filled.summaryLine) ===
+                                JSON.stringify(["Items", String(totalQty), "Total", geo0.total]),
+                        JSON.stringify({
+                            total: geo0.total,
+                            rows: geo0.rowSums,
+                            summary: filled.summaryLine,
+                        }),
+                    );
+                    check(
+                        "ECA-22: TOTAL is $ with thousands separators and 2 decimals, computed tabular-nums, Text colour; label in the Text colour",
+                        totalMoney.test(geo0.total) &&
+                            geo0.font.includes("tabular-nums") &&
+                            geo0.color === rgb(TOKENS[theme].text) &&
+                            geo0.labelColor === rgb(TOKENS[theme].text),
+                        JSON.stringify({
+                            font: geo0.font,
+                            color: geo0.color,
+                            label: geo0.labelColor,
+                        }),
+                    );
+                    check(
+                        "ECA-22: a 1px Border-token rule sits above the TOTAL row, under Items; label left and amount right on one row inside the card",
+                        geo0.ruleColor === rgb(TOKENS[theme].border) &&
+                            geo0.ruleWidth === "1px" &&
+                            geo0.ruleTop >= geo0.itemsBottom &&
+                            Math.abs(geo0.labelMid - geo0.valueMid) <= 8 &&
+                            geo0.labelLeft - geo0.lineLeft <= 1 &&
+                            geo0.lineRight - geo0.valueRight <= 1,
+                        JSON.stringify(geo0),
+                    );
+                    check(
+                        width >= 1024
+                            ? "ECA-22: at this width the summary is right of the items (380px) and nothing scrolls sideways"
+                            : "ECA-22: at this width the summary is under the items and nothing scrolls sideways",
+                        geo0.overflow <= 0 &&
+                            (width >= 1024
+                                ? geo0.rightOf && Math.abs(geo0.summaryW - 380) <= 1
+                                : geo0.below && !geo0.rightOf),
+                        JSON.stringify({
+                            rightOf: geo0.rightOf,
+                            below: geo0.below,
+                            w: geo0.summaryW,
+                            overflow: geo0.overflow,
+                        }),
+                    );
+                    screenshots.push(await shot(`cart-total-${theme}-${width}`, { full: true }));
+
                     // ---- ECA-20: change the quantity of a line ----
                     // The cart is A x3, B x1, unknown x4. B is the line we change; A and the unknown
                     // line must stay exactly as the server has them.
@@ -4725,6 +4834,28 @@ const flows = {
                         }),
                     );
                     screenshots.push(await shot(`cart-quantity-${theme}-${width}`, { full: true }));
+                    const rowCents = (v) =>
+                        v.rows.reduce((n, row) => n + toCents(dollars(row.subtotal)), 0);
+                    check(
+                        "ECA-22: after + (one PATCH, 200) TOTAL == usd(new GET totalPrice) == the first TOTAL + one B price == the sum of the DOM row subtotals; TOTAL did not move while the PATCH was paused",
+                        answerPlus?.status === 200 &&
+                            sentPlus.length === 1 &&
+                            afterPlus.summary[3] === usd.format(cartPlus.totalPrice) &&
+                            toCents(cartPlus.totalPrice) ===
+                                toCents(cart0.totalPrice) + toCents(PRICE_B) &&
+                            toCents(dollars(afterPlus.summary[3])) === rowCents(afterPlus) &&
+                            running.summary[3] === geo0.total,
+                        JSON.stringify({
+                            paused: running.summary[3],
+                            before: geo0.total,
+                            after: afterPlus.summary[3],
+                            server: cartPlus.totalPrice,
+                            rows: rowCents(afterPlus),
+                        }),
+                    );
+                    screenshots.push(
+                        await shot(`cart-total-changed-${theme}-${width}`, { full: true }),
+                    );
                     screenshots.push(
                         await shot(`cart-subtotal-changed-${theme}-${width}`, { full: true }),
                     );
@@ -4760,6 +4891,18 @@ const flows = {
                         JSON.stringify({
                             b: rowB(afterMinus).subtotal,
                             a: afterMinus.rows[0].subtotal,
+                        }),
+                    );
+                    check(
+                        "ECA-22: after - TOTAL is back to the first TOTAL == usd(GET totalPrice) == the sum of the DOM row subtotals",
+                        afterMinus.summary[3] === geo0.total &&
+                            afterMinus.summary[3] === usd.format(cartMinus.totalPrice) &&
+                            toCents(cartMinus.totalPrice) === toCents(cart0.totalPrice) &&
+                            toCents(dollars(afterMinus.summary[3])) === rowCents(afterMinus),
+                        JSON.stringify({
+                            first: geo0.total,
+                            after: afterMinus.summary[3],
+                            server: cartMinus.totalPrice,
                         }),
                     );
                     check(
@@ -4832,6 +4975,17 @@ const flows = {
                     );
                     screenshots.push(
                         await shot(`cart-quantity-error-${theme}-${width}`, { full: true }),
+                    );
+                    check(
+                        "ECA-22: after the 404 TOTAL is unchanged until a good answer: the page still shows the TOTAL it had before the click (which includes the removed line)",
+                        errored.summary[3] === stale.summary[3] &&
+                            stale.summary[3] === geo0.total &&
+                            toCents(dollars(errored.summary[3])) === rowCents(errored),
+                        JSON.stringify({
+                            before: stale.summary[3],
+                            after: errored.summary[3],
+                            first: geo0.total,
+                        }),
                     );
                     pauser.close();
                     pauser = null;

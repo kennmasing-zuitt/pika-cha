@@ -157,3 +157,12 @@ export const centsUpdatedUp200 = {
         totalPrice: 128.96,
     },
 };
+
+// ECA-22: GET /cart/get-cart -> 200 where JS addition of the line subtotals leaves a float tail
+// (59.97 + 49 + 0.03 style sums); the page must show $108.97, never the raw number.
+export const cartFloatTotal200 = {
+    cart: {
+        ...cartWithCents200.cart,
+        totalPrice: 108.97000000000001,
+    },
+};
