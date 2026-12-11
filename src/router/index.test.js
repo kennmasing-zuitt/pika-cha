@@ -65,6 +65,39 @@ describe("router", () => {
     });
 });
 
+describe("cart route", () => {
+    it("is /cart, named Cart, for shoppers", () => {
+        const cart = layout().children.find((r) => r.name === "Cart");
+        expect(cart).toMatchObject({ path: "cart", name: "Cart", meta: { role: "shopper" } });
+    });
+
+    it("adds no other route", () => {
+        expect(layout().children.map((r) => r.name)).toEqual([
+            "Home",
+            "Product",
+            "Register",
+            "Login",
+            "Admin",
+            "Cart",
+            "Error",
+        ]);
+    });
+
+    it("sends a guest from /cart to Log in", async () => {
+        expect((await goTo("/cart")).name).toBe("Login");
+    });
+
+    it("sends an admin from /cart to Admin", async () => {
+        const route = await goTo("/cart", { token: "T", details: adminDetails });
+        expect(route.name).toBe("Admin");
+    });
+
+    it("lets a shopper in, also on a reload with a saved token", async () => {
+        const route = await goTo("/cart", { token: "T", details: shopperDetails });
+        expect(route.name).toBe("Cart");
+    });
+});
+
 describe("admin guard", () => {
     it("sends a guest from /admin to Log in", async () => {
         expect((await goTo("/admin")).name).toBe("Login");

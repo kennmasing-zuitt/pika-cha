@@ -3614,7 +3614,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -3625,6 +3625,8 @@ const flows = {
             const json = (res) => res.json();
             const mark = randomBytes(3).toString("hex");
             const PRICE = 19.99;
+            const PRICE_B = 24.5;
+            const MISSING_ID = "6650a1b2c3d4e5f6071829ff";
             const cents = (n) => Math.round(n * 100) / 100;
             const near = (a, b) => Math.abs(a - b) < 0.005;
             const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -3658,6 +3660,14 @@ const flows = {
                 page.run(`document.querySelector('main button[aria-label=${q(label)}]').click()`);
             const badge = () => text(".cm-nav .cm-cart-count");
             const qty = () => text(".cm-qty-value");
+            const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+            // theme.css values the cart page must use (Primary, Surface, Border).
+            const TOKENS = {
+                light: { primary: "#345c36", surface: "#fbf9f4", border: "#d9d3c4" },
+                dark: { primary: "#8cc04a", surface: "#326e43", border: "#77a56a" },
+            };
+            const cartCalls = (from) =>
+                net.requests.slice(from).filter((r) => r.url.startsWith(`${base}/cart/`));
             const posts = () =>
                 net.requests.filter(
                     (r) => r.method === "POST" && r.url === `${base}/cart/add-to-cart`,
@@ -3673,6 +3683,7 @@ const flows = {
                     body: body ? JSON.stringify(body) : undefined,
                 });
             let product;
+            let productB;
 
             try {
                 const made = await adminCall("POST", "/products", {
@@ -3687,6 +3698,17 @@ const flows = {
                     detail: `status ${made.status}`,
                 });
                 const path = `/products/${product._id}`;
+                const madeB = await adminCall("POST", "/products", {
+                    name: `Verify Cart Tin B ${mark}`,
+                    description: `Verify cart B description ${mark}`,
+                    price: PRICE_B,
+                });
+                productB = await madeB.json();
+                checks.push({
+                    check: "admin API: the second test product is created (201) at 24.5",
+                    ok: madeB.status === 201 && productB.price === PRICE_B,
+                    detail: `status ${madeB.status}`,
+                });
 
                 for (const theme of ["light", "dark"]) {
                     const check = (name, ok, detail) =>
@@ -3749,6 +3771,43 @@ const flows = {
                         await shot(`cart-product-admin-${theme}-${width}`, { full: true }),
                     );
 
+                    // AC3/AC6: the seed admin types /cart and lands on /admin, with no /cart/* request.
+                    const adminCartGet = await fetch(`${base}/cart/get-cart`, {
+                        headers: as(adminAuth.token),
+                    });
+                    check(
+                        "API: GET /cart/get-cart as the seed admin is 403",
+                        adminCartGet.status === 403,
+                        `status ${adminCartGet.status}`,
+                    );
+                    const adminMark = net.requests.length;
+                    await page.navigate(at("/cart"));
+                    await page.until(
+                        `location.pathname === "/admin"`,
+                        "admin to leave /cart",
+                        10000,
+                    );
+                    await settle(page);
+                    check(
+                        "admin typing /cart lands on /admin and the browser sent no /cart/* request",
+                        cartCalls(adminMark).length === 0,
+                        `${await page.run("location.pathname")}; cart requests ${cartCalls(adminMark).length}`,
+                    );
+
+                    // Guest: /cart goes to /login.
+                    await page.run(`localStorage.removeItem("token")`);
+                    await page.navigate(at("/cart"));
+                    await page.until(
+                        `location.pathname === "/login"`,
+                        "guest to reach /login",
+                        10000,
+                    );
+                    check(
+                        "guest typing /cart lands on /login",
+                        (await page.run("location.pathname")) === "/login",
+                        await page.run("location.pathname"),
+                    );
+
                     // A fresh shopper per theme, so the cart starts empty.
                     const email = `verify-cart-${mark}-${theme}@example.com`;
                     const password = randomBytes(9).toString("hex");
@@ -3794,6 +3853,68 @@ const flows = {
                         (await badge()) === null,
                         String(await badge()),
                     );
+
+                    // AC2/AC7: no cart (404) = the empty state, not an error. Opened by typing the URL.
+                    const emptyMark = net.responses.length;
+                    await open("/cart", ".cm-cart-empty");
+                    const seen404 = net.responses
+                        .slice(emptyMark)
+                        .find((r) => r.url === `${base}/cart/get-cart` && r.type !== "Preflight");
+                    const empty = await page.run(`(() => {
+                        const card = document.querySelector(".cm-cart-empty");
+                        const r = (el) => el.getBoundingClientRect();
+                        const link = card.querySelector("a");
+                        return {
+                            lines: [...card.querySelectorAll("h2, p")].map((el) => el.textContent.trim()),
+                            link: link.textContent.trim().toLowerCase(),
+                            href: link.getAttribute("href"),
+                            linkH: Math.round(r(link).height),
+                            h1: document.querySelector("main h1").textContent.trim().toLowerCase(),
+                            summary: !!document.querySelector(".cm-cart-summary"),
+                            alert: !!document.querySelector('main [role="alert"]'),
+                            rows: document.querySelectorAll(".cm-cart-row").length,
+                            bowl: !!card.querySelector("img") && card.querySelector("img").naturalWidth > 0,
+                            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                            surface: getComputedStyle(card).backgroundColor,
+                            border: getComputedStyle(card).borderTopColor,
+                            title: getComputedStyle(card.querySelector("h2")).color,
+                        };
+                    })()`);
+                    check(
+                        "browser GET /cart/get-cart is 404 for the new shopper",
+                        seen404?.status === 404,
+                        `status ${seen404?.status ?? "no call seen"}`,
+                    );
+                    check(
+                        "empty cart shows exactly `Nothing in the bowl yet`, `Your cart is empty.` and KEEP SHOPPING (/), under YOUR CART",
+                        JSON.stringify(empty.lines) ===
+                            JSON.stringify(["Nothing in the bowl yet", "Your cart is empty."]) &&
+                            empty.link === "keep shopping" &&
+                            empty.href === "/" &&
+                            empty.h1 === "your cart" &&
+                            empty.bowl,
+                        JSON.stringify(empty),
+                    );
+                    check(
+                        "empty cart has no summary, no rows and no error alert",
+                        !empty.summary && !empty.alert && empty.rows === 0,
+                        JSON.stringify({
+                            summary: empty.summary,
+                            alert: empty.alert,
+                            rows: empty.rows,
+                        }),
+                    );
+                    check(
+                        "empty card: KEEP SHOPPING is 44px+ high, no sideways scroll, colours are the theme tokens",
+                        empty.linkH >= 44 &&
+                            empty.overflow <= 0 &&
+                            empty.surface === rgb(TOKENS[theme].surface) &&
+                            empty.border === rgb(TOKENS[theme].border) &&
+                            empty.title === rgb(TOKENS[theme].primary),
+                        JSON.stringify({ h: empty.linkH, overflow: empty.overflow }),
+                    );
+                    screenshots.push(await shot(`cart-empty-${theme}-${width}`, { full: true }));
+                    await open(path, ".cm-add");
                     const before = await page.run(`({
                         label: document.querySelector(".cm-qty-field .label")?.textContent.trim(),
                         minusDisabled: document.querySelector('button[aria-label="Decrease quantity"]').disabled,
@@ -3982,6 +4103,179 @@ const flows = {
                         (await badge()) === "3",
                         String(await badge()),
                     );
+
+                    // AC1/AC5/AC6: A x3 (above), B x1, and a line whose product does not exist.
+                    const addLine = (body) =>
+                        fetch(`${base}/cart/add-to-cart`, {
+                            method: "POST",
+                            headers: as(shopperAuth.token),
+                            body: JSON.stringify(body),
+                        });
+                    const addB = await addLine({
+                        productId: productB._id,
+                        quantity: 1,
+                        subtotal: PRICE_B,
+                    });
+                    const addMissing = await addLine({
+                        productId: MISSING_ID,
+                        quantity: 4,
+                        subtotal: 4,
+                    });
+                    check(
+                        "API: adding B x1 and a line for an unknown product id answer 201",
+                        addB.status === 201 && addMissing.status === 201,
+                        `B ${addB.status}, unknown ${addMissing.status}`,
+                    );
+                    const filledCart = (
+                        await json(
+                            await fetch(`${base}/cart/get-cart`, {
+                                headers: as(shopperAuth.token),
+                            }),
+                        )
+                    ).cart;
+                    const wanted = [];
+                    for (const line of filledCart.cartItems) {
+                        const res = await fetch(`${base}/products/${line.productId}`);
+                        const body = res.status === 200 ? await res.json() : null;
+                        wanted.push({
+                            status: res.status,
+                            name: body ? body.name : "Unavailable",
+                            each: body ? `${usd.format(body.price)} each` : null,
+                            quantity: String(line.quantity),
+                            subtotal: usd.format(line.subtotal),
+                        });
+                    }
+                    const totalQty = filledCart.cartItems.reduce((n, i) => n + i.quantity, 0);
+                    check(
+                        "API: GET /cart/get-cart has 3 lines (A x3, B x1, unknown x4); the unknown product answers 404",
+                        filledCart.cartItems.length === 3 &&
+                            wanted.map((w) => w.status).join() === "200,200,404" &&
+                            totalQty === 8,
+                        JSON.stringify(wanted.map((w) => w.status)),
+                    );
+
+                    const cartMark = net.requests.length;
+                    await open("/cart", ".cm-cart-row");
+                    await page.until(
+                        `[...document.querySelectorAll(".cm-cart-name")].every((el) => el.textContent.trim())`,
+                        "product names to load",
+                        10000,
+                    );
+                    const filled = await page.run(`(() => {
+                        const r = (el) => el.getBoundingClientRect();
+                        const rows = [...document.querySelectorAll(".cm-cart-row")].map((row) => {
+                            const tin = [...row.querySelectorAll(".cm-tin img")].find((i) => i.offsetWidth > 0);
+                            return {
+                                name: row.querySelector(".cm-cart-name").textContent.trim(),
+                                each: row.querySelector(".cm-cart-each")?.textContent.trim() ?? null,
+                                quantity: row.querySelector(".cm-qty-value").textContent.trim(),
+                                subtotal: row.querySelector(".cm-cart-subtotal").textContent.trim(),
+                                tinLoaded: !!tin && tin.naturalWidth > 0,
+                                qtyH: Math.round(r(row.querySelector(".cm-qty")).height),
+                            };
+                        });
+                        const list = r(document.querySelector(".cm-cart-list"));
+                        const sum = document.querySelector(".cm-cart-summary");
+                        const sumBox = r(sum);
+                        const keep = [...document.querySelectorAll("main a")].find((a) => a.textContent.trim().toLowerCase().includes("keep shopping"));
+                        const h1 = document.querySelector("main h1");
+                        return {
+                            rows,
+                            h1: h1.textContent.trim().toLowerCase(),
+                            h1Color: getComputedStyle(h1).color,
+                            keepHref: keep?.getAttribute("href"),
+                            keepH: keep ? Math.round(r(keep).height) : 0,
+                            summaryTitle: sum.querySelector(".cm-cart-summary-title").textContent.trim().toLowerCase(),
+                            summaryLine: [...sum.querySelectorAll(".cm-cart-summary-line span")].map((el) => el.textContent.trim()),
+                            rightOf: sumBox.left >= list.right - 1 && sumBox.top < list.bottom,
+                            below: sumBox.top >= list.bottom - 1,
+                            listW: Math.round(list.width),
+                            summaryW: Math.round(sumBox.width),
+                            alert: !!document.querySelector('main [role="alert"]'),
+                            empty: !!document.querySelector(".cm-cart-empty"),
+                            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                            surface: getComputedStyle(sum).backgroundColor,
+                            border: getComputedStyle(sum).borderTopColor,
+                            subtotalFont: getComputedStyle(document.querySelector(".cm-cart-subtotal")).fontVariantNumeric,
+                        };
+                    })()`);
+                    check(
+                        "every row equals GET /cart/get-cart + GET /products/:id: name, `$x.xx each`, quantity, subtotal; the unknown product is `Unavailable` with no price line",
+                        filled.rows.length === wanted.length &&
+                            filled.rows.every(
+                                (row, i) =>
+                                    row.name === wanted[i].name &&
+                                    row.each === wanted[i].each &&
+                                    row.quantity === wanted[i].quantity &&
+                                    row.subtotal === wanted[i].subtotal,
+                            ),
+                        JSON.stringify(filled.rows),
+                    );
+                    check(
+                        "every row's TinImage loaded (naturalWidth > 0) and the quantity pill is 44px+ high",
+                        filled.rows.every((row) => row.tinLoaded && row.qtyH >= 44),
+                        JSON.stringify(filled.rows.map((row) => [row.tinLoaded, row.qtyH])),
+                    );
+                    const productCalls = net.requests
+                        .slice(cartMark)
+                        .filter((r) => r.method === "GET" && r.url.startsWith(`${base}/products/`))
+                        .map((r) => r.url.slice(`${base}/products/`.length))
+                        .sort();
+                    check(
+                        "browser: exactly one GET /products/:id per product in the cart",
+                        JSON.stringify(productCalls) ===
+                            JSON.stringify([product._id, productB._id, MISSING_ID].sort()),
+                        JSON.stringify(productCalls),
+                    );
+                    check(
+                        "heading YOUR CART, KEEP SHOPPING links to /, ORDER SUMMARY shows Items = total quantity (8)",
+                        filled.h1 === "your cart" &&
+                            filled.keepHref === "/" &&
+                            filled.keepH >= 44 &&
+                            filled.summaryTitle === "order summary" &&
+                            JSON.stringify(filled.summaryLine) ===
+                                JSON.stringify(["Items", String(totalQty)]),
+                        JSON.stringify({
+                            h1: filled.h1,
+                            keep: filled.keepHref,
+                            summary: filled.summaryLine,
+                        }),
+                    );
+                    check(
+                        "no error alert, no empty state, no sideways scroll",
+                        !filled.alert && !filled.empty && filled.overflow <= 0,
+                        JSON.stringify({
+                            alert: filled.alert,
+                            empty: filled.empty,
+                            overflow: filled.overflow,
+                        }),
+                    );
+                    if (width >= 1024) {
+                        check(
+                            "summary sits right of the items (380px wide) at this width",
+                            filled.rightOf && Math.abs(filled.summaryW - 380) <= 1,
+                            JSON.stringify({ list: filled.listW, summary: filled.summaryW }),
+                        );
+                    } else {
+                        check(
+                            "summary sits under the items below 1024px",
+                            filled.below && !filled.rightOf,
+                            JSON.stringify({ list: filled.listW, summary: filled.summaryW }),
+                        );
+                    }
+                    check(
+                        "colours are the theme tokens (title Primary, summary Surface and Border); prices use tabular numbers",
+                        filled.h1Color === rgb(TOKENS[theme].primary) &&
+                            filled.surface === rgb(TOKENS[theme].surface) &&
+                            filled.border === rgb(TOKENS[theme].border) &&
+                            filled.subtotalFont.includes("tabular-nums"),
+                        JSON.stringify({
+                            h1: filled.h1Color,
+                            surface: filled.surface,
+                            font: filled.subtotalFont,
+                        }),
+                    );
+                    screenshots.push(await shot(`cart-filled-${theme}-${width}`, { full: true }));
                     check(
                         "no console errors",
                         page.consoleErrors.length === errorsBefore,
@@ -3995,6 +4289,7 @@ const flows = {
             } finally {
                 // Cleanup: the test product leaves the shop (archived). Test users and carts stay in the private DB.
                 if (product?._id) await adminCall("PATCH", `/products/${product._id}/archive`);
+                if (productB?._id) await adminCall("PATCH", `/products/${productB._id}/archive`);
                 net.close();
                 await page.run(`localStorage.clear()`).catch(() => {});
             }

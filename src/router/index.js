@@ -5,6 +5,7 @@ import AdminPage from "../mods/admin/pages/AdminPage.vue";
 import { useAuthStore } from "../mods/auth/auth.store.js";
 import LoginPage from "../mods/auth/pages/LoginPage.vue";
 import RegisterPage from "../mods/auth/pages/RegisterPage.vue";
+import CartPage from "../mods/cart/pages/CartPage.vue";
 import HomePage from "../mods/catalog/pages/HomePage.vue";
 import ProductPage from "../mods/catalog/pages/ProductPage.vue";
 
@@ -18,19 +19,22 @@ export const routes = [
             { path: "register", name: "Register", component: RegisterPage },
             { path: "login", name: "Login", component: LoginPage },
             { path: "admin", name: "Admin", component: AdminPage, meta: { role: "admin" } },
+            { path: "cart", name: "Cart", component: CartPage, meta: { role: "shopper" } },
             { path: ":pathMatch(.*)*", name: "Error", component: ErrorPage },
         ],
     },
 ];
 
-// Loads the saved session once, then keeps non-admins off routes marked `meta.role: "admin"`:
-// a guest goes to Log in, a shopper to Home.
+// Loads the saved session once, then keeps users off routes marked with another `meta.role`:
+// a guest goes to Log in, a shopper on an admin route to Home, an admin on a shopper route to Admin.
 export function installGuards(router) {
     router.beforeEach(async (to) => {
         const auth = useAuthStore();
         await auth.restore();
-        if (to.meta.role === "admin" && !auth.isAdmin) {
-            return { name: auth.isLoggedIn ? "Home" : "Login" };
+        const wanted = to.meta.role;
+        if (wanted && auth.role !== wanted) {
+            if (auth.role === "guest") return { name: "Login" };
+            return { name: auth.role === "admin" ? "Admin" : "Home" };
         }
         return true;
     });
