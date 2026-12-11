@@ -18,3 +18,17 @@ export function validateRegister(values) {
     if (String(values.password ?? "").length < 8) errors.password = MESSAGES.password;
     return errors;
 }
+
+// Log in: both fields are required, because the server throws (500) when one is missing. The email
+// format is left to the server (400 `Invalid email format`).
+export const LOGIN_MESSAGES = {
+    email: "Enter your email.",
+    password: "Enter your password.",
+};
+
+export function validateLogin(values) {
+    const errors = {};
+    if (!String(values.email ?? "").trim()) errors.email = LOGIN_MESSAGES.email;
+    if (!String(values.password ?? "")) errors.password = LOGIN_MESSAGES.password;
+    return errors;
+}

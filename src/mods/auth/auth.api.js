@@ -12,3 +12,15 @@ export async function register({ firstName, lastName, email, mobileNo, password 
     });
     return status;
 }
+
+// POST /users/login -> 200 { message, access }. Only the token leaves this function.
+export async function login({ email, password }) {
+    const { data } = await api.post("/users/login", { email, password });
+    return data.access;
+}
+
+// GET /users/details (Bearer) -> 200 user with `isAdmin`; the server blanks the password field.
+export async function fetchMe() {
+    const { data } = await api.get("/users/details");
+    return data;
+}

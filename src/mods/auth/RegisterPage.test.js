@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
 import { api } from "../../api.js";
@@ -23,7 +24,7 @@ async function open(adapterRoutes, calls = []) {
     const router = createRouter({ history: createMemoryHistory(), routes });
     router.push("/register");
     await router.isReady();
-    const wrapper = mount(RouterView, { global: { plugins: [router] } });
+    const wrapper = mount(RouterView, { global: { plugins: [createPinia(), router] } });
     await flushPromises();
     return { wrapper, router, calls };
 }

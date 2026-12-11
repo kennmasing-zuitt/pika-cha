@@ -15,8 +15,9 @@ initTheme();
 
 const app = createApp(App);
 
-app.use(router);
-
+// Pinia first: the router guards read the auth store during the first navigation.
 app.use(createPinia());
+
+app.use(router);
 
 app.mount("#app");

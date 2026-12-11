@@ -38,6 +38,9 @@ and a clean server checkout. After editing `src/`, `doctor` fails until `down` +
   not flush left, no sideways scroll.
 - `flow theme --width 390,1440`: theme toggle on `/` and `/nope` (rightmost, 44x44, labelled), click flips and survives reload,
   device default both ways, no wrong theme while loading, dark colour values; shots `theme-light-<w>`, `theme-dark-<w>`.
+- `flow login --width 390,1440,2560`: Log in against the local server (wrong password, unknown email, shopper and admin
+  sign-in, reload, Log out, `/admin` guards, after-register notice, nav and footer per role), light and dark;
+  shots `login-<state>-<w>[-dark]`.
 - `fit wide`: nav, main and footer each in a centred container of min(viewport, 1920)px, backgrounds full width, no sideways scroll.
 - `api GET /products/active --expect 200`; `api GET /users/details --as admin|shopper`. Tokens and
   password hashes are redacted. Seed logins are read from the server's `seed.js`, never printed.

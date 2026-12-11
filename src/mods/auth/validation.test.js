@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MESSAGES, validateRegister } from "./validation.js";
+import { LOGIN_MESSAGES, MESSAGES, validateLogin, validateRegister } from "./validation.js";
 
 const valid = {
     firstName: "Ada",
@@ -48,5 +48,21 @@ describe("validateRegister", () => {
 
     it("leaves the email format to the server", () => {
         expect(validateRegister({ ...valid, email: "not-an-email" })).toEqual({});
+    });
+});
+
+describe("validateLogin", () => {
+    it("accepts an email and a password", () => {
+        expect(validateLogin({ email: "ada@example.com", password: "x" })).toEqual({});
+    });
+
+    it("asks for both when empty or blank", () => {
+        expect(validateLogin({ email: "", password: "" })).toEqual(LOGIN_MESSAGES);
+        expect(validateLogin({ email: "   ", password: "" })).toEqual(LOGIN_MESSAGES);
+        expect(validateLogin({})).toEqual(LOGIN_MESSAGES);
+    });
+
+    it("leaves the email format to the server", () => {
+        expect(validateLogin({ email: "nope", password: "abcdefgh" })).toEqual({});
     });
 });
