@@ -1047,3 +1047,152 @@ body {
         font-size: 5rem;
     }
 }
+
+/* Admin dashboard (Products list) and the Active/Inactive chip. Tokens only. */
+
+.cm-admin {
+    padding: 48px 0 96px;
+}
+
+.cm-admin-title {
+    margin-bottom: 32px;
+    font-size: 2.5rem;
+    line-height: 1;
+    color: var(--primary);
+}
+
+.cm-chip {
+    display: inline-block;
+    padding: 4px 14px;
+    border: 1px solid transparent;
+    border-radius: var(--cm-radius-full);
+    font: 500 0.75rem/1.2 var(--font-body);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.cm-chip-active {
+    background: var(--tertiary);
+    color: var(--on-fill);
+}
+
+.cm-chip-inactive {
+    border-color: var(--border);
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.cm-admin-table {
+    width: 100%;
+    border-spacing: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--cm-radius-lg);
+    background: var(--surface);
+    color: var(--text);
+    overflow: hidden;
+}
+
+.cm-admin-table th {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    font: 500 0.75rem/1.2 var(--font-body);
+    letter-spacing: 0.14em;
+    text-align: left;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.cm-admin-table td {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+}
+
+.cm-admin-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.cm-admin-name {
+    font-weight: 500;
+}
+
+.cm-admin-description {
+    color: var(--text-muted);
+}
+
+.cm-admin-price {
+    white-space: nowrap;
+}
+
+/* 768-1023: the Description column goes. */
+@media (max-width: 1023.98px) {
+    .cm-admin-col-description {
+        display: none;
+    }
+}
+
+/* Below 768: no header row, one card per product (name + chip, description, price). */
+@media (max-width: 767.98px) {
+    .cm-admin-table,
+    .cm-admin-table tbody {
+        display: block;
+        border: 0;
+        background: transparent;
+    }
+
+    .cm-admin-table thead {
+        display: none;
+    }
+
+    .cm-admin-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .cm-admin-row {
+        position: relative;
+        display: block;
+        padding: 20px;
+        border: 1px solid var(--border);
+        border-radius: var(--cm-radius-lg);
+        background: var(--surface);
+    }
+
+    .cm-admin-table td {
+        display: block;
+        padding: 0;
+        border: 0;
+    }
+
+    .cm-admin-table .cm-admin-col-description {
+        display: block;
+    }
+
+    .cm-admin-name {
+        padding-right: 110px;
+        font-size: 1.125rem;
+    }
+
+    .cm-admin-description {
+        margin-top: 8px;
+    }
+
+    .cm-admin-price {
+        margin-top: 12px;
+        font-weight: 500;
+    }
+
+    .cm-admin-status {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+    }
+}
+
+@media (min-width: 992px) {
+    .cm-admin-title {
+        font-size: 5rem;
+    }
+}

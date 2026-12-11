@@ -1,0 +1,56 @@
+import { mount } from "@vue/test-utils";
+import { describe, expect, it } from "vitest";
+import { allProducts } from "../../mocks/products.js";
+import ProductTable from "./components/ProductTable.vue";
+
+const rows = (wrapper) => wrapper.findAll("tbody tr");
+
+describe("ProductTable", () => {
+    it("shows one row per product with name, description, USD price and status", () => {
+        const wrapper = mount(ProductTable, { props: { products: allProducts } });
+        expect(rows(wrapper)).toHaveLength(allProducts.length);
+        rows(wrapper).forEach((row, i) => {
+            expect(row.find(".cm-admin-name").text()).toBe(allProducts[i].name);
+            expect(row.find(".cm-admin-description").text()).toBe(allProducts[i].description);
+        });
+        expect(rows(wrapper)[0].find(".cm-admin-price").text()).toBe("$1,800.00");
+        expect(rows(wrapper)[2].find(".cm-admin-price").text()).toBe("$900.00");
+    });
+
+    it("keeps the server order", () => {
+        const wrapper = mount(ProductTable, { props: { products: [...allProducts].reverse() } });
+        expect(wrapper.findAll(".cm-admin-name").map((n) => n.text())).toEqual(
+            [...allProducts].reverse().map((p) => p.name),
+        );
+    });
+
+    it("shows an Active chip for active products and an Inactive chip for archived ones", () => {
+        const wrapper = mount(ProductTable, { props: { products: allProducts } });
+        const chips = wrapper.findAll(".cm-chip");
+        expect(chips.map((c) => c.text())).toEqual(["Active", "Active", "Inactive"]);
+        expect(chips[0].classes()).toContain("cm-chip-active");
+        expect(chips[2].classes()).toContain("cm-chip-inactive");
+        expect(chips[2].classes()).not.toContain("cm-chip-active");
+    });
+
+    it("has the four column headers and no row for no products", () => {
+        const wrapper = mount(ProductTable, { props: { products: [] } });
+        expect(wrapper.findAll("th").map((h) => h.text())).toEqual([
+            "Name",
+            "Description",
+            "Price",
+            "Status",
+        ]);
+        expect(rows(wrapper)).toHaveLength(0);
+    });
+
+    it("renders text, not HTML", () => {
+        const wrapper = mount(ProductTable, {
+            props: {
+                products: [{ ...allProducts[0], name: "<b>Bold</b>", description: "<i>x</i>" }],
+            },
+        });
+        expect(wrapper.find("tbody b").exists()).toBe(false);
+        expect(wrapper.find(".cm-admin-name").text()).toBe("<b>Bold</b>");
+    });
+});
