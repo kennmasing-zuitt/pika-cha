@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-ssr
+coverage
+.git
+.github
+.agents
+.verify
+.env*
+*.md
+docs
