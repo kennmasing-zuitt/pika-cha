@@ -1,18 +1,72 @@
-import { describe, expect, it } from "vitest";
-import { routes } from "./index.js";
+import { flushPromises } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
+import { api } from "../api.js";
+import { fakeAdapter } from "../mocks/http.js";
+import { adminDetails, shopperDetails } from "../mocks/users.js";
+import { installGuards, routes } from "./index.js";
+
+const original = api.defaults.adapter;
+beforeEach(() => {
+    localStorage.clear();
+    setActivePinia(createPinia());
+});
+afterEach(() => {
+    api.defaults.adapter = original;
+});
+
+const layout = () => routes.find((r) => r.path === "/");
+
+// A memory router with the real guards. `details` answers GET /users/details for a saved token.
+async function goTo(path, { token, details } = {}) {
+    if (token) localStorage.setItem("token", token);
+    api.defaults.adapter = fakeAdapter(
+        details ? { "GET /users/details": { status: 200, data: details } } : {},
+    );
+    const router = installGuards(createRouter({ history: createMemoryHistory(), routes }));
+    await router.push(path);
+    await flushPromises();
+    return router.currentRoute.value;
+}
 
 describe("router", () => {
     it("renders the catch-all 404 inside the app layout", () => {
-        const layout = routes.find((r) => r.path === "/");
-        const names = layout.children.map((r) => r.name);
+        const names = layout().children.map((r) => r.name);
         expect(names).toContain("Error");
         expect(routes.some((r) => r.path.includes("pathMatch"))).toBe(false);
     });
 
-    it("has Register and Log in inside the app layout", () => {
-        const layout = routes.find((r) => r.path === "/");
-        const paths = Object.fromEntries(layout.children.map((r) => [r.name, r.path]));
+    it("has Register, Log in and Admin inside the app layout", () => {
+        const paths = Object.fromEntries(layout().children.map((r) => [r.name, r.path]));
         expect(paths.Register).toBe("register");
         expect(paths.Login).toBe("login");
+        expect(paths.Admin).toBe("admin");
+    });
+
+    it("marks /admin as admin-only", () => {
+        const admin = layout().children.find((r) => r.name === "Admin");
+        expect(admin.meta.role).toBe("admin");
+    });
+});
+
+describe("admin guard", () => {
+    it("sends a guest from /admin to Log in", async () => {
+        expect((await goTo("/admin")).name).toBe("Login");
+    });
+
+    it("sends a shopper from /admin to Home", async () => {
+        const route = await goTo("/admin", { token: "T", details: shopperDetails });
+        expect(route.name).toBe("Home");
+    });
+
+    it("lets an admin in, also on a reload with a saved token", async () => {
+        const route = await goTo("/admin", { token: "T", details: adminDetails });
+        expect(route.name).toBe("Admin");
+    });
+
+    it("leaves other routes open to a guest", async () => {
+        expect((await goTo("/register")).name).toBe("Register");
+        expect((await goTo("/")).name).toBe("Home");
     });
 });

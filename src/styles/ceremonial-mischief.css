@@ -169,11 +169,31 @@ body {
     gap: 32px;
 }
 
+.cm-brand-mark {
+    font: 900 1rem/1 var(--font-kanji);
+    color: var(--secondary-text);
+}
+
 .cm-nav .nav-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
     font: 500 0.75rem/1 var(--font-body);
     letter-spacing: 0.14em;
     text-transform: uppercase;
     transition: color 0.2s ease-out;
+}
+
+/* Log out is a button: strip the browser button look. */
+.cm-nav button.nav-link {
+    border: 0;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.cm-nav button.nav-link:hover {
+    color: var(--primary);
 }
 
 .cm-nav .nav-link.router-link-exact-active {
@@ -540,7 +560,54 @@ body {
 }
 
 .cm-footer-inner {
-    padding: 32px var(--cm-margin);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 48px var(--cm-margin);
+}
+
+.cm-footer-brand {
+    display: block;
+    font: 400 3rem/1 var(--font-heading);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.cm-footer-line,
+.cm-footer-copy {
+    margin: 12px 0 0;
+}
+
+.cm-footer-line {
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.cm-footer-end {
+    text-align: right;
+}
+
+.cm-footer-kanji {
+    display: block;
+    font: 900 1.75rem/1.15 var(--font-kanji);
+    color: var(--secondary);
+}
+
+.cm-footer-copy {
+    margin-top: 8px;
+}
+
+@media (max-width: 767.98px) {
+    .cm-footer-inner {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .cm-footer-end {
+        text-align: left;
+    }
 }
 
 .cm-error {
@@ -581,6 +648,11 @@ body {
     line-height: 0.95;
     text-align: center;
     color: var(--primary);
+}
+
+/* Log in has no lead line: the form starts 24px under the heading. */
+.cm-auth-title + form {
+    margin-top: 24px;
 }
 
 .cm-auth-lead {
@@ -644,6 +716,25 @@ body {
 
 .cm-banner-error {
     margin-bottom: 20px;
+}
+
+/* Filled banner above the Log in form: error, or success after Register. */
+.cm-alert {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 20px;
+    padding: 12px 16px;
+    border-radius: var(--cm-radius-md);
+    background: var(--error);
+    color: var(--on-error);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.cm-alert-success {
+    background: var(--tertiary);
+    color: var(--on-fill);
 }
 
 .cm-auth-submit {
