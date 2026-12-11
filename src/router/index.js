@@ -17,7 +17,6 @@ export const routes = [
             { path: "products/:productId", name: "Product", component: ProductPage },
             { path: "register", name: "Register", component: RegisterPage },
             { path: "login", name: "Login", component: LoginPage },
-            // TODO(ECA-14): real dashboard (S71); for now a heading behind the admin-only guard.
             { path: "admin", name: "Admin", component: AdminPage, meta: { role: "admin" } },
             { path: ":pathMatch(.*)*", name: "Error", component: ErrorPage },
         ],

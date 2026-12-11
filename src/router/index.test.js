@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../api.js";
 import { fakeAdapter } from "../mocks/http.js";
 import { adminDetails, shopperDetails } from "../mocks/users.js";
+import AdminPage from "../mods/admin/pages/AdminPage.vue";
 import { installGuards, routes } from "./index.js";
 
 const original = api.defaults.adapter;
@@ -53,6 +54,14 @@ describe("router", () => {
     it("marks /admin as admin-only", () => {
         const admin = layout().children.find((r) => r.name === "Admin");
         expect(admin.meta.role).toBe("admin");
+    });
+
+    it("serves the products dashboard at the same /admin route (name, path, meta unchanged)", () => {
+        const admin = layout().children.find((r) => r.name === "Admin");
+        expect(admin).toMatchObject({ path: "admin", name: "Admin", meta: { role: "admin" } });
+        expect(admin.component).toBe(AdminPage);
+        expect(AdminPage.__name).toBe("AdminPage");
+        expect(layout().children.some((r) => r.path.includes("dashboard"))).toBe(false);
     });
 });
 

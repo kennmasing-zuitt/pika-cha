@@ -36,6 +36,12 @@ export const archivedProduct = {
     __v: 0,
 };
 
+// GET /products/all (admin): every product, active or not, in the server's order.
+export const allProducts = [...activeProducts, archivedProduct];
+
+// middleware verifyAdmin: a signed-in shopper gets 403.
+export const forbidden403 = { auth: "Failed", message: "Action Forbidden" };
+
 // GET /products/:productId -> 200 product.
 export const oneProduct = activeProducts[0];
 
