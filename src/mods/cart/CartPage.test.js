@@ -7,6 +7,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../../api.js";
 import {
     cartEmptyList200,
+    cartFloatTotal200,
     cartWithCents200,
     centsProducts,
     centsUpdatedUp200,
@@ -362,6 +363,115 @@ describe("CartPage", () => {
             cart.cart.totalPrice = 4321;
             const { wrapper } = await open({ ...cartOk(cart), ...products });
             expect(wrapper.find(".cm-cart-summary").text()).toMatch(/Total\s*\$4,321\.00/);
+        });
+    });
+
+    describe("order total", () => {
+        const plusOf = (w, i) =>
+            w.findAll(".cm-cart-row")[i].find("button[aria-label^='Increase']");
+        const minusOf = (w, i) =>
+            w.findAll(".cm-cart-row")[i].find("button[aria-label^='Decrease']");
+        const patchRoute = (data) => ({
+            "PATCH /cart/update-cart-quantity": { status: 200, data },
+        });
+        const centsProductRoutes = Object.fromEntries(
+            centsProducts.map((p) => [`GET /products/${p._id}`, { status: 200, data: p }]),
+        );
+        const cents = (text) => Math.round(Number(text.replace(/[$,]/g, "")) * 100);
+        const totalOf = (w) => w.find(".cm-cart-summary-total-value").text();
+        const rowSum = (w) =>
+            w.findAll(".cm-cart-subtotal").reduce((sum, el) => sum + cents(el.text()), 0);
+
+        it("TOTAL equals the sum of the row subtotals", async () => {
+            const { wrapper } = await open({ ...cartOk(cartWithItems200), ...products });
+            expect(totalOf(wrapper)).toBe("$4,800.00");
+            expect(cents(totalOf(wrapper))).toBe(rowSum(wrapper));
+        });
+
+        it("TOTAL equals the row sum for cents prices and rounds a float total", async () => {
+            const { wrapper } = await open({
+                ...cartOk(cartFloatTotal200),
+                ...centsProductRoutes,
+            });
+            expect(totalOf(wrapper)).toBe("$108.97");
+            expect(cents(totalOf(wrapper))).toBe(rowSum(wrapper));
+        });
+
+        it("+ moves TOTAL to the answer's totalPrice and it still equals the row sum", async () => {
+            const { wrapper } = await open({
+                ...cartOk(cartWithItems200),
+                ...products,
+                ...patchRoute(quantityUpdatedUp200),
+            });
+            api.defaults.adapter = fakeAdapter({
+                "GET /cart/get-cart": {
+                    status: 200,
+                    data: { cart: quantityUpdatedUp200.updatedCart },
+                },
+                ...products,
+                ...patchRoute(quantityUpdatedUp200),
+            });
+            await plusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            expect(totalOf(wrapper)).toBe("$6,600.00");
+            expect(cents(totalOf(wrapper))).toBe(rowSum(wrapper));
+        });
+
+        it("- goes back to the first TOTAL", async () => {
+            const { wrapper } = await open({
+                ...cartOk({ cart: quantityUpdatedUp200.updatedCart }),
+                ...products,
+                ...patchRoute(quantityUpdatedDown200),
+            });
+            expect(totalOf(wrapper)).toBe("$6,600.00");
+            api.defaults.adapter = fakeAdapter({
+                "GET /cart/get-cart": {
+                    status: 200,
+                    data: { cart: quantityUpdatedDown200.updatedCart },
+                },
+                ...products,
+                ...patchRoute(quantityUpdatedDown200),
+            });
+            await minusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            expect(totalOf(wrapper)).toBe("$3,000.00");
+            expect(cents(totalOf(wrapper))).toBe(rowSum(wrapper));
+        });
+
+        it("a PATCH 404 keeps the old TOTAL, and it still equals the row sum", async () => {
+            const { wrapper } = await open({
+                ...cartOk(cartWithItems200),
+                ...products,
+                "PATCH /cart/update-cart-quantity": { status: 404, data: itemNotFound404 },
+            });
+            await plusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            expect(totalOf(wrapper)).toBe("$4,800.00");
+            expect(cents(totalOf(wrapper))).toBe(rowSum(wrapper));
+        });
+
+        it("keeps the old TOTAL while the PATCH runs", async () => {
+            const { wrapper, release } = await open(
+                {
+                    ...cartOk(cartWithItems200),
+                    ...products,
+                    ...patchRoute(quantityUpdatedUp200),
+                },
+                { hold: true },
+            );
+            await plusOf(wrapper, 0).trigger("click");
+            await flushPromises();
+            expect(totalOf(wrapper)).toBe("$4,800.00");
+            release();
+            await flushPromises();
+        });
+
+        it("shows no summary, not $0.00, when there is no cart (404)", async () => {
+            const { wrapper } = await open({
+                "GET /cart/get-cart": { status: 404, data: cartNotFound404 },
+            });
+            expect(wrapper.find(".cm-cart-summary").exists()).toBe(false);
+            expect(wrapper.text()).not.toContain("$0.00");
         });
     });
 });
