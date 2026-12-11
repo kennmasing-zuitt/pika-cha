@@ -3,33 +3,75 @@
     import { useRouter } from "vue-router";
     import { messageOf } from "../../../lib/apiError.js";
     import { listAll } from "../admin.api.js";
+    import ProductForm from "../components/ProductForm.vue";
     import ProductTable from "../components/ProductTable.vue";
+    import SavedBanner from "../components/SavedBanner.vue";
 
     const router = useRouter();
     const products = ref([]);
     const loading = ref(true);
     const error = ref("");
+    // The first load failed: there is no list to show, only the error.
+    const loadFailed = ref(false);
+    const formOpen = ref(false);
+    const savedName = ref("");
 
-    onMounted(async () => {
+    // A 403 means this account is not an admin (the server decides): go to the shop.
+    async function toShop() {
+        await router.replace({ name: "Home" });
+    }
+
+    async function load(first) {
         try {
             products.value = await listAll();
+            error.value = "";
+            loadFailed.value = false;
         } catch (err) {
-            // A 403 means this account is not an admin (the server decides): go to the shop.
             if (err?.response?.status === 403) {
-                await router.replace({ name: "Home" });
+                await toShop();
                 return;
             }
             error.value = messageOf(err);
+            // A failed refresh keeps the list and the banner on screen.
+            if (first) loadFailed.value = true;
         } finally {
             loading.value = false;
         }
-    });
+    }
+
+    onMounted(() => load(true));
+
+    function openForm() {
+        savedName.value = "";
+        formOpen.value = true;
+    }
+
+    async function onSaved(product) {
+        formOpen.value = false;
+        savedName.value = product.name;
+        await load(false);
+    }
 </script>
 
 <template>
     <section class="cm-admin" :aria-busy="loading">
-        <h1 class="h-anton cm-admin-title">Products</h1>
-        <p v-if="error" class="cm-error" role="alert">{{ error }}</p>
-        <ProductTable v-else-if="!loading" :products="products" />
+        <!-- Everything behind the pop-up is inert while it is open. -->
+        <div :inert="formOpen || undefined">
+            <div class="cm-admin-head">
+                <h1 class="h-anton cm-admin-title">Products</h1>
+                <button class="btn btn-primary cm-admin-add" type="button" @click="openForm">
+                    Add product
+                </button>
+            </div>
+            <SavedBanner v-if="savedName" :name="savedName" />
+            <p v-if="error" class="cm-error" role="alert">{{ error }}</p>
+            <ProductTable v-if="!loading && !loadFailed" :products="products" />
+        </div>
+        <ProductForm
+            :open="formOpen"
+            @close="formOpen = false"
+            @saved="onSaved"
+            @forbidden="toShop"
+        />
     </section>
 </template>

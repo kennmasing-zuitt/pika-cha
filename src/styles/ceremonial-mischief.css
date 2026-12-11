@@ -697,7 +697,8 @@ body {
     margin-bottom: 20px;
 }
 
-.cm-field input {
+.cm-field input,
+.cm-field textarea {
     width: 100%;
     height: 52px;
     padding: 0 16px;
@@ -708,11 +709,20 @@ body {
     font: 400 1rem/1.4 var(--font-body);
 }
 
-.cm-field input:focus-visible {
+.cm-field textarea {
+    height: auto;
+    min-height: 120px;
+    padding: 14px 16px;
+    resize: vertical;
+}
+
+.cm-field input:focus-visible,
+.cm-field textarea:focus-visible {
     border-radius: var(--cm-radius-md);
 }
 
-.cm-field input[aria-invalid="true"] {
+.cm-field input[aria-invalid="true"],
+.cm-field textarea[aria-invalid="true"] {
     border: 2px solid var(--error);
 }
 
@@ -1054,8 +1064,23 @@ body {
     padding: 48px 0 96px;
 }
 
-.cm-admin-title {
+.cm-admin-head {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
     margin-bottom: 32px;
+}
+
+.cm-admin-add {
+    width: 100%;
+}
+
+.cm-saved {
+    margin-bottom: 32px;
+}
+
+.cm-admin-title {
     font-size: 2.5rem;
     line-height: 1;
     color: var(--primary);
@@ -1191,8 +1216,108 @@ body {
     }
 }
 
+@media (min-width: 768px) {
+    .cm-admin-head {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .cm-admin-add {
+        width: auto;
+    }
+}
+
 @media (min-width: 992px) {
     .cm-admin-title {
         font-size: 5rem;
+    }
+}
+
+/* Pop-up form (add / edit product): a modal over a 40% Primary Deep scrim. */
+
+.cm-modal-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    overflow-y: auto;
+    padding: 12px;
+    background: color-mix(in srgb, var(--primary-deep) 40%, transparent);
+}
+
+.cm-modal {
+    width: 100%;
+    max-width: 560px;
+    padding: 24px;
+    border-radius: var(--cm-radius-xl);
+    background: var(--surface);
+    color: var(--text);
+}
+
+.cm-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.cm-modal-title {
+    font-size: 2.5rem;
+    line-height: 1;
+    color: var(--primary);
+}
+
+.cm-modal-close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: var(--cm-radius-full);
+    background: transparent;
+    color: var(--text);
+    font-size: 1.125rem;
+}
+
+.cm-modal-close:focus-visible {
+    border-radius: var(--cm-radius-full);
+}
+
+.cm-modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+.cm-modal-actions .btn {
+    flex: 1 1 0;
+    padding-inline: 16px;
+}
+
+@media (min-width: 768px) {
+    .cm-modal-scrim {
+        align-items: center;
+        padding: 24px;
+    }
+
+    .cm-modal {
+        margin-block: auto;
+        padding: 40px;
+    }
+
+    .cm-modal-head {
+        margin-bottom: 16px;
+    }
+
+    .cm-modal-actions .btn {
+        flex: none;
+        padding-inline: 28px;
     }
 }

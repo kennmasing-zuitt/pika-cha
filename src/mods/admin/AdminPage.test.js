@@ -3,12 +3,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../../api.js";
 import { fakeAdapter, pendingAdapter } from "../../mocks/http.js";
-import { allProducts, forbidden403, serverError } from "../../mocks/products.js";
+import {
+    allProducts,
+    createdProduct201,
+    forbidden403,
+    nameRequired400,
+    serverError,
+} from "../../mocks/products.js";
 import AdminPage from "./pages/AdminPage.vue";
 
 const original = api.defaults.adapter;
 afterEach(() => {
     api.defaults.adapter = original;
+    document.body.innerHTML = "";
 });
 
 const serve = (status, data) => {
@@ -25,7 +32,10 @@ async function mountAdmin() {
     });
     router.push("/admin");
     await router.isReady();
-    const wrapper = mount(AdminPage, { global: { plugins: [router] } });
+    const wrapper = mount(AdminPage, {
+        global: { plugins: [router] },
+        attachTo: document.body,
+    });
     return { wrapper, router };
 }
 
@@ -77,5 +87,120 @@ describe("AdminPage", () => {
         expect(wrapper.find("h1").text()).toBe("Products");
         expect(wrapper.findAll("tbody tr")).toHaveLength(0);
         expect(wrapper.find("[role=alert]").exists()).toBe(false);
+    });
+
+    describe("add product", () => {
+        // GET /products/all answers the first list, then the second one after the create.
+        function serveCreate({
+            create,
+            lists = [allProducts, [...allProducts, createdProduct201]],
+        }) {
+            const calls = [];
+            const queue = [...lists];
+            const inner = fakeAdapter({ "POST /products": create }, calls);
+            api.defaults.adapter = (config) => {
+                if (config.method === "get" && config.url === "/products/all") {
+                    calls.push("GET /products/all");
+                    const next = queue.length > 1 ? queue.shift() : queue[0];
+                    if (next instanceof Error) return Promise.reject(next);
+                    return Promise.resolve({
+                        status: 200,
+                        statusText: "200",
+                        data: next,
+                        headers: {},
+                        config,
+                    });
+                }
+                return inner(config);
+            };
+            return calls;
+        }
+
+        const create = { status: 201, data: createdProduct201 };
+        const fillAndSubmit = async (wrapper, name = createdProduct201.name) => {
+            await wrapper.find("#product-name").setValue(name);
+            await wrapper.find("#product-description").setValue("Shaded for three weeks.");
+            await wrapper.find("#product-price").setValue("24");
+            await wrapper.find("[role=dialog] form").trigger("submit");
+            await flushPromises();
+        };
+
+        it("has one primary action, ADD PRODUCT, and no dialog until it is clicked", async () => {
+            serveCreate({ create });
+            const { wrapper } = await mountAdmin();
+            await flushPromises();
+            expect(wrapper.findAll(".btn-primary").map((b) => b.text())).toEqual(["Add product"]);
+            expect(wrapper.find("[role=dialog]").exists()).toBe(false);
+            await wrapper.find(".btn-primary").trigger("click");
+            expect(wrapper.find("[role=dialog]").exists()).toBe(true);
+            expect(wrapper.find("[inert]").exists()).toBe(true);
+        });
+
+        it("after a 201 shows the banner, closes the form and lists the new row", async () => {
+            const calls = serveCreate({ create });
+            const { wrapper } = await mountAdmin();
+            await flushPromises();
+            // A real click focuses the button first; the form hands focus back to it.
+            wrapper.find(".btn-primary").element.focus();
+            await wrapper.find(".btn-primary").trigger("click");
+            await fillAndSubmit(wrapper);
+            expect(wrapper.find("[role=dialog]").exists()).toBe(false);
+            expect(wrapper.find("[inert]").exists()).toBe(false);
+            expect(wrapper.find("[role=status]").text()).toBe(`${createdProduct201.name} saved.`);
+            expect(calls.filter((c) => c === "GET /products/all")).toHaveLength(2);
+            expect(calls).toContain("POST /products");
+            const names = wrapper.findAll(".cm-admin-name").map((n) => n.text());
+            expect(names).toEqual([...allProducts.map((p) => p.name), createdProduct201.name]);
+            expect(wrapper.findAll("tbody tr")).toHaveLength(allProducts.length + 1);
+            expect(document.activeElement).toBe(wrapper.find(".btn-primary").element);
+        });
+
+        it("a 400 keeps the form open with the server text and no banner", async () => {
+            const calls = serveCreate({ create: { status: 400, data: nameRequired400 } });
+            const { wrapper } = await mountAdmin();
+            await flushPromises();
+            await wrapper.find(".btn-primary").trigger("click");
+            await fillAndSubmit(wrapper, "x");
+            expect(wrapper.find("[role=dialog] .cm-banner-error").text()).toBe(
+                "Name must be a non-empty string",
+            );
+            expect(wrapper.find("[role=status]").exists()).toBe(false);
+            expect(calls.filter((c) => c === "GET /products/all")).toHaveLength(1);
+        });
+
+        it("a 403 from the create call sends the user to Home", async () => {
+            serveCreate({ create: { status: 403, data: forbidden403 } });
+            const { wrapper, router } = await mountAdmin();
+            await flushPromises();
+            await wrapper.find(".btn-primary").trigger("click");
+            await fillAndSubmit(wrapper);
+            expect(router.currentRoute.value.name).toBe("Home");
+        });
+
+        it("keeps the banner and the old list when the refresh fails", async () => {
+            const failure = Object.assign(new Error("boom"), {
+                isAxiosError: true,
+                response: { status: 500, data: serverError },
+            });
+            serveCreate({ create, lists: [allProducts, failure] });
+            const { wrapper, router } = await mountAdmin();
+            await flushPromises();
+            await wrapper.find(".btn-primary").trigger("click");
+            await fillAndSubmit(wrapper);
+            expect(wrapper.find("[role=status]").text()).toBe(`${createdProduct201.name} saved.`);
+            expect(wrapper.find(".cm-error[role=alert]").text()).toBe("Internal Server Error");
+            expect(wrapper.findAll("tbody tr")).toHaveLength(allProducts.length);
+            expect(router.currentRoute.value.name).toBe("Admin");
+        });
+
+        it("clears the banner when the form opens again", async () => {
+            serveCreate({ create });
+            const { wrapper } = await mountAdmin();
+            await flushPromises();
+            await wrapper.find(".btn-primary").trigger("click");
+            await fillAndSubmit(wrapper);
+            await wrapper.find(".btn-primary").trigger("click");
+            expect(wrapper.find("[role=status]").exists()).toBe(false);
+        });
     });
 });

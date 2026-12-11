@@ -48,3 +48,19 @@ export const oneProduct = activeProducts[0];
 // controllers/product.js: bad id -> 400, no such id -> 404 (both `{ error: "text" }`).
 export const invalidIdError = { error: "Invalid product ID" };
 export const notFoundError = { error: "Product not found" };
+
+// POST /products -> 201 the new product (controllers/product.js createProduct).
+export const createdProduct201 = {
+    _id: "6650a1b2c3d4e5f607182934",
+    name: "Gyokuro 40g",
+    description: "Shaded for three weeks.",
+    price: 2400,
+    isActive: true,
+    createdOn: "2026-12-11T09:00:00.000Z",
+    __v: 0,
+};
+
+// POST /products 400 bodies, checked in this order by the server.
+export const nameRequired400 = { error: "Name must be a non-empty string" };
+export const descriptionRequired400 = { error: "Description must be a non-empty string" };
+export const priceInvalid400 = { error: "Price must be a non-negative number" };
