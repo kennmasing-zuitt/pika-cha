@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/kennmasing-zuitt/pika-cha/compare/v1.3.0...v1.4.0) (2026-12-11)
+
+
+### Features
+
+* **catalog:** Winter Reserve tin image ([#30](https://github.com/kennmasing-zuitt/pika-cha/issues/30)) ([40276ee](https://github.com/kennmasing-zuitt/pika-cha/commit/40276eee0e2f0e3dff55525807a9ffa941e0af82))
+
 ## [1.3.0](https://github.com/kennmasing-zuitt/pika-cha/compare/v1.2.0...v1.3.0) (2026-12-11)
 
 
