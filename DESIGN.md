@@ -372,6 +372,7 @@ Keep text minimal: layout explains the action. Approved lines:
 - Footer only: "Matcha from Uji and Kyoto. Shipped worldwide."
 - Register button: "Create account"; under the form: "Already have an account? Log in".
 - Catalog heading: "Shop all". Product page: "Back to shop" link; guest button "Log in".
+  Product card: "View →". Admin, after a deactivate: "<name> is hidden from the shop. Turn it back on any time."
   (Approved by Kenneth 2026-12-11.)
 
 Don't add counts ("6 matcha", "7 products · 6 active"), repeated taglines or

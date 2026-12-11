@@ -18,7 +18,6 @@
         <p class="cm-product-description">{{ product.description }}</p>
         <span class="cm-product-foot">
             <span class="cm-product-price">{{ formatPrice(product.price) }}</span>
-            <!-- TODO(ECA-12): Kenneth confirms "View" (Figma, not in DESIGN.md → Copy). -->
             <span class="label cm-product-view">View <span aria-hidden="true">→</span></span>
         </span>
     </RouterLink>

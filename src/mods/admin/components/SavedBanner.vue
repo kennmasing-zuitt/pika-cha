@@ -9,7 +9,6 @@
 <template>
     <p class="cm-alert cm-alert-success cm-saved" role="status">
         <i class="bi bi-check-circle" aria-hidden="true"></i>
-        <!-- TODO(ECA-17): Kenneth confirms the "hidden from the shop" line (Figma text, not in approved copy). -->
         <template v-if="hidden"
             >{{ name }} is hidden from the shop. Turn it back on any time.</template
         >

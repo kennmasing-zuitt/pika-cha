@@ -290,13 +290,13 @@ body {
 }
 
 .btn-secondary {
-    --bs-btn-color: var(--primary);
+    --bs-btn-color: var(--btn-secondary-text);
     --bs-btn-bg: var(--surface);
     --bs-btn-border-color: var(--primary);
-    --bs-btn-hover-color: var(--primary-deep);
+    --bs-btn-hover-color: var(--btn-secondary-hover-text);
     --bs-btn-hover-bg: var(--wash);
     --bs-btn-hover-border-color: var(--primary);
-    --bs-btn-active-color: var(--primary-deep);
+    --bs-btn-active-color: var(--btn-secondary-hover-text);
     --bs-btn-active-bg: var(--wash);
     --bs-btn-active-border-color: var(--primary);
     --bs-btn-disabled-color: var(--text-muted);
