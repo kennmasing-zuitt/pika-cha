@@ -37,6 +37,20 @@ describe("AppLayout", () => {
         expect(wrapper.findAll(".cm-theme-toggle")).toHaveLength(1);
     });
 
+    it("lists Log in and Register links before the theme toggle", async () => {
+        const wrapper = await open("/");
+        const links = wrapper
+            .findAll(".cm-nav .nav-link")
+            .map((a) => [a.text(), a.attributes("href")]);
+        expect(links).toEqual([
+            ["Home", "/"],
+            ["Log in", "/login"],
+            ["Register", "/register"],
+        ]);
+        const last = wrapper.find(".cm-nav-inner").element.lastElementChild;
+        expect(last.classList.contains("cm-theme-toggle")).toBe(true);
+    });
+
     it("keeps nav, main and footer content in .container-max", async () => {
         const wrapper = await open("/");
         expect(wrapper.find("nav .container-max").exists()).toBe(true);

@@ -546,3 +546,158 @@ body {
 .cm-error {
     color: var(--error);
 }
+
+/* Auth pages (Register, Log in): art panel + form column; stacked below 992px. */
+
+.cm-auth {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cm-gutter);
+    padding: 24px 0 0;
+}
+
+.cm-auth-art {
+    overflow: hidden;
+    height: 180px;
+    border-radius: var(--cm-radius-xl);
+    background: var(--secondary);
+}
+
+.cm-auth-art img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain; /* the whole bowl, as in Figma; the photo's pink matches --secondary */
+}
+
+.cm-auth-form {
+    width: 100%;
+    max-width: 480px;
+    margin-inline: auto;
+}
+
+.cm-auth-title {
+    font-size: 4rem;
+    line-height: 0.95;
+    text-align: center;
+    color: var(--primary);
+}
+
+.cm-auth-lead {
+    margin: 16px 0 32px;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.cm-auth-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 16px;
+}
+
+@media (min-width: 768px) {
+    .cm-auth-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cm-auth-fields .cm-field:not(.cm-field-half) {
+        grid-column: 1 / -1;
+    }
+}
+
+.cm-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.cm-field input {
+    width: 100%;
+    height: 52px;
+    padding: 0 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--cm-radius-md);
+    background: var(--surface);
+    color: var(--text);
+    font: 400 1rem/1.4 var(--font-body);
+}
+
+.cm-field input:focus-visible {
+    border-radius: var(--cm-radius-md);
+}
+
+.cm-field input[aria-invalid="true"] {
+    border: 2px solid var(--error);
+}
+
+.cm-field-error,
+.cm-banner-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+    color: var(--error);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.cm-banner-error {
+    margin-bottom: 20px;
+}
+
+.cm-auth-submit {
+    width: 100%;
+}
+
+.cm-auth-switch {
+    margin: 24px 0 0;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.cm-auth-switch a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-left: 4px;
+    text-decoration: none;
+}
+
+.cm-auth-single {
+    padding: 64px 0;
+    text-align: center;
+}
+
+.cm-auth-single h1 {
+    font-size: 4rem;
+    color: var(--primary);
+}
+
+@media (min-width: 992px) {
+    .cm-auth {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: center;
+        gap: 80px;
+        padding-top: 40px;
+    }
+
+    .cm-auth-art {
+        justify-self: start;
+        width: 100%;
+        max-width: 640px;
+        height: auto;
+        aspect-ratio: 1;
+    }
+
+    .cm-auth-form {
+        justify-self: center;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .cm-auth-title,
+    .cm-auth-single h1 {
+        font-size: 2.5rem;
+    }
+}

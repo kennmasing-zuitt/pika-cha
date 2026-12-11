@@ -37,6 +37,8 @@
             <div id="main-nav" ref="menu" class="collapse navbar-collapse justify-content-end">
                 <div class="navbar-nav">
                     <RouterLink class="nav-link" to="/">Home</RouterLink>
+                    <RouterLink class="nav-link" :to="{ name: 'Login' }">Log in</RouterLink>
+                    <RouterLink class="nav-link" :to="{ name: 'Register' }">Register</RouterLink>
                 </div>
             </div>
             <ThemeToggle />
