@@ -1014,8 +1014,10 @@ body {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
 
+    /* Two columns: each is (viewport - 280px) / 2 wide, and MATCHA is about 3.1em wide.
+       Size the word to its column so the bowl never covers it; 9rem is the Figma size from ~1200px. */
     .cm-hero .display {
-        font-size: 9rem;
+        font-size: clamp(5rem, calc((100vw - 280px) / 6.4), 9rem);
     }
 
     .cm-catalog-title {

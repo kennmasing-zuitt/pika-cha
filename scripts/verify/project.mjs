@@ -543,6 +543,35 @@ const flows = {
                     check("no horizontal scroll", overflow <= 0, `overflow ${overflow}px`);
                     screenshots.push(await shot(`catalog-${theme}-${width}`, { full: true }));
 
+                    // The hero word must stay whole between the frame widths: its text ends at or
+                    // left of the bowl and inside the hero. 992 and 1024 are where it broke.
+                    for (const extra of [992, 1024, 1200]) {
+                        await page.setWidth(extra);
+                        await settle(page);
+                        const fit = await page.run(`(() => {
+                            const h1 = document.querySelector("main .cm-hero h1");
+                            const range = document.createRange();
+                            range.selectNodeContents(h1);
+                            const text = range.getBoundingClientRect();
+                            const bowl = document.querySelector("main .cm-hero-bowl").getBoundingClientRect();
+                            const hero = document.querySelector("main .cm-hero").getBoundingClientRect();
+                            return {
+                                right: Math.round(text.right),
+                                bowl: Math.round(bowl.left),
+                                hero: Math.round(hero.right),
+                                size: parseFloat(getComputedStyle(h1).fontSize),
+                                scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                            };
+                        })()`);
+                        check(
+                            `hero word MATCHA fits left of the bowl and inside the hero at ${extra}`,
+                            fit.right <= fit.bowl && fit.right <= fit.hero && fit.scroll <= 0,
+                            `${fit.size}px, text right ${fit.right}, bowl left ${fit.bowl}, hero right ${fit.hero}, scroll ${fit.scroll}`,
+                        );
+                    }
+                    await page.setWidth(width);
+                    await settle(page);
+
                     // AC3: card 2 opens its own product.
                     const second = list[1];
                     const detailSeen = net.responses.length;
