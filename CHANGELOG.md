@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.2.0](https://github.com/kennmasing-zuitt/pika-cha/compare/v1.1.0...v1.2.0) (2026-12-11)
+
+
+### Features
+
+* **admin:** add product form (ECA-14) ([#16](https://github.com/kennmasing-zuitt/pika-cha/issues/16)) ([65dff39](https://github.com/kennmasing-zuitt/pika-cha/commit/65dff390b77e0afd3d01954017f44a7c1870e063))
+* **admin:** deactivate and activate product (ECA-17) ([#18](https://github.com/kennmasing-zuitt/pika-cha/issues/18)) ([c6a1975](https://github.com/kennmasing-zuitt/pika-cha/commit/c6a1975fbae9eb4ce29e6680bb7c18e085061679))
+* **admin:** edit product (ECA-16) ([#17](https://github.com/kennmasing-zuitt/pika-cha/issues/17)) ([0463090](https://github.com/kennmasing-zuitt/pika-cha/commit/0463090c263226dabb0d0f3405a42cf5b916d48d))
+* **admin:** products list for admins (ECA-15) ([#14](https://github.com/kennmasing-zuitt/pika-cha/issues/14)) ([7a3d909](https://github.com/kennmasing-zuitt/pika-cha/commit/7a3d909d653134b0a61dd8e5d519969e313420c1))
+* **auth:** confirm password, approved copy, drop committed dist ([#13](https://github.com/kennmasing-zuitt/pika-cha/issues/13)) ([bab381f](https://github.com/kennmasing-zuitt/pika-cha/commit/bab381f6211175b950235c21af215fcf505be0d0))
+* **catalog:** show each product's own tin image ([#19](https://github.com/kennmasing-zuitt/pika-cha/issues/19)) ([f5b66cd](https://github.com/kennmasing-zuitt/pika-cha/commit/f5b66cd4ceb310d7f661803deb009448216a7e42))
+
+
+### Bug Fixes
+
+* **theme:** readable dark secondary button, approve View and hidden-banner copy ([#20](https://github.com/kennmasing-zuitt/pika-cha/issues/20)) ([443695d](https://github.com/kennmasing-zuitt/pika-cha/commit/443695d2c6fec02788160ac02cdbdb5221961460))
+
 ## [1.1.0](https://github.com/kennmasing-zuitt/pika-cha/compare/v1.0.0...v1.1.0) (2026-12-11)
 
 
