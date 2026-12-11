@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/kennmasing-zuitt/pika-cha/compare/v1.0.0...v1.1.0) (2026-12-11)
+
+
+### Features
+
+* **catalog:** products catalog and product page (ECA-12) ([#8](https://github.com/kennmasing-zuitt/pika-cha/issues/8)) ([2325291](https://github.com/kennmasing-zuitt/pika-cha/commit/2325291a6d1d3cc6ad348b36d5e7269343c3dd45))
+
+
+### Bug Fixes
+
+* **layout:** keep the footer at the bottom on short pages ([#12](https://github.com/kennmasing-zuitt/pika-cha/issues/12)) ([d4cfb77](https://github.com/kennmasing-zuitt/pika-cha/commit/d4cfb77c6a0442cc904a794eb4a30ea9abaabe2e))
+
 ## 1.0.0 (2026-12-11)
 
 
