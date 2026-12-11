@@ -8,7 +8,10 @@ import "./styles/ceremonial-mischief.css";
 import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
+import { initTheme } from "./lib/theme.js";
 import { router } from "./router/index.js";
+
+initTheme();
 
 const app = createApp(App);
 

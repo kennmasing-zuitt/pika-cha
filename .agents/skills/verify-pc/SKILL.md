@@ -36,7 +36,9 @@ and a clean server checkout. After editing `src/`, `doctor` fails until `down` +
   list equals the API's names, approved copy, no sideways scroll, no console errors.
 - `flow notfound --width 390,1440`: unknown path `/nope`, h1 `404` inside `main`, nav and footer present,
   not flush left, no sideways scroll.
-- `fit wide`: containers at most 1920px and centred at 1920 and 2560.
+- `flow theme --width 390,1440`: theme toggle on `/` and `/nope` (rightmost, 44x44, labelled), click flips and survives reload,
+  device default both ways, no wrong theme while loading, dark colour values; shots `theme-light-<w>`, `theme-dark-<w>`.
+- `fit wide`: nav, main and footer each in a centred container of min(viewport, 1920)px, backgrounds full width, no sideways scroll.
 - `api GET /products/active --expect 200`; `api GET /users/details --as admin|shopper`. Tokens and
   password hashes are redacted. Seed logins are read from the server's `seed.js`, never printed.
 - `shot [path] [--width 390,1440]`, `text [selector]`, `eval <js>`, `go <path>`, `reset`.

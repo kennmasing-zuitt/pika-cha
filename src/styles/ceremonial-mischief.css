@@ -4,7 +4,6 @@
 :root {
     --cm-margin: 64px;
     --cm-gutter: 24px;
-    --cm-max-width: 1280px;
 
     --cm-radius-sm: 8px;
     --cm-radius-md: 14px;
@@ -78,13 +77,15 @@ body {
 :focus-visible,
 .btn:focus-visible,
 .navbar-toggler:focus-visible,
-.nav-link:focus-visible {
+.nav-link:focus-visible,
+.cm-theme-toggle:focus-visible {
     outline: none;
     box-shadow: var(--rim);
     border-radius: var(--cm-radius-sm);
 }
 
-.btn:focus-visible {
+.btn:focus-visible,
+.cm-theme-toggle:focus-visible {
     border-radius: var(--cm-radius-full);
 }
 
@@ -129,8 +130,6 @@ body {
 }
 
 .page {
-    max-width: calc(var(--cm-max-width) + 2 * var(--cm-margin));
-    margin: 0 auto;
     padding: var(--cm-gutter) var(--cm-margin) 112px;
 }
 
@@ -486,6 +485,53 @@ body {
     align-items: center;
     justify-content: space-between;
     padding-inline: var(--cm-margin);
+}
+
+/* Theme switch: last item in the nav row, 44x44 hit area. On phones the row is brand, hamburger,
+   toggle; the links panel wraps below. */
+.cm-theme-toggle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--cm-radius-full);
+    background: transparent;
+    color: var(--primary);
+    font-size: 1.125rem;
+    line-height: 1;
+}
+
+.cm-theme-toggle:hover {
+    color: var(--primary-deep);
+}
+
+@media (min-width: 768px) {
+    .cm-theme-toggle {
+        margin-left: 32px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .cm-nav-inner .navbar-brand {
+        order: 1;
+        margin-right: auto;
+    }
+
+    .cm-nav-inner .navbar-toggler {
+        order: 2;
+        margin-right: 12px;
+    }
+
+    .cm-nav-inner .cm-theme-toggle {
+        order: 3;
+    }
+
+    .cm-nav-inner .navbar-collapse {
+        order: 4;
+    }
 }
 
 .cm-footer {

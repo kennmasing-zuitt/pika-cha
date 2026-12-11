@@ -1,6 +1,7 @@
 <script setup>
     import { useTemplateRef, watch } from "vue";
     import { RouterLink, RouterView, useRoute } from "vue-router";
+    import ThemeToggle from "../components/ThemeToggle.vue";
 
     const route = useRoute();
     const menu = useTemplateRef("menu");
@@ -38,6 +39,7 @@
                     <RouterLink class="nav-link" to="/">Home</RouterLink>
                 </div>
             </div>
+            <ThemeToggle />
         </div>
     </nav>
     <div class="container-max">
