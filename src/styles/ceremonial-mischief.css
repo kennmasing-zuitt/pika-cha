@@ -903,6 +903,13 @@ body {
     height: auto;
 }
 
+/* A product's own tin sits at 80% of the well, centred. */
+.cm-tin .cm-tin-own {
+    display: block;
+    width: 80%;
+    margin: 10% auto;
+}
+
 .cm-tin .cm-tin-light {
     display: block;
 }
