@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { api } from "../../api.js";
 import { fakeAdapter } from "../../mocks/http.js";
-import { allProducts, forbidden403 } from "../../mocks/products.js";
-import { listAll } from "./admin.api.js";
+import {
+    allProducts,
+    createdProduct201,
+    forbidden403,
+    nameRequired400,
+} from "../../mocks/products.js";
+import { createProduct, listAll } from "./admin.api.js";
 
 const original = api.defaults.adapter;
 afterEach(() => {
@@ -25,6 +30,45 @@ describe("admin.api listAll", () => {
             "GET /products/all": { status: 403, data: forbidden403 },
         });
         const err = await listAll().catch((e) => e);
+        expect(err.response.status).toBe(403);
+        expect(err.response.data).toEqual(forbidden403);
+    });
+});
+
+describe("admin.api createProduct", () => {
+    const body = { name: "Gyokuro 40g", description: "Shaded for three weeks.", price: 2400 };
+
+    it("calls POST /products once with the price as a number and returns the 201 body", async () => {
+        const calls = [];
+        const sent = [];
+        const inner = fakeAdapter(
+            { "POST /products": { status: 201, data: createdProduct201 } },
+            calls,
+        );
+        api.defaults.adapter = (config) => {
+            sent.push(JSON.parse(config.data));
+            return inner(config);
+        };
+        expect(await createProduct(body)).toEqual(createdProduct201);
+        expect(calls).toEqual(["POST /products"]);
+        expect(sent).toEqual([body]);
+        expect(typeof sent[0].price).toBe("number");
+    });
+
+    it("rejects with the server's 400 { error }", async () => {
+        api.defaults.adapter = fakeAdapter({
+            "POST /products": { status: 400, data: nameRequired400 },
+        });
+        const err = await createProduct({ ...body, name: "" }).catch((e) => e);
+        expect(err.response.status).toBe(400);
+        expect(err.response.data).toEqual(nameRequired400);
+    });
+
+    it("rejects with the server's 403 body for a shopper", async () => {
+        api.defaults.adapter = fakeAdapter({
+            "POST /products": { status: 403, data: forbidden403 },
+        });
+        const err = await createProduct(body).catch((e) => e);
         expect(err.response.status).toBe(403);
         expect(err.response.data).toEqual(forbidden403);
     });

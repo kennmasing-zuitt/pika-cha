@@ -221,11 +221,20 @@ async function watchNetwork(state) {
         ws.onerror = () => fail(new VerifyError("Network connection failed."));
     });
     const responses = [];
+    const requests = [];
     let nextId = 0;
     const pending = new Map();
     ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
         if (msg.id && pending.has(msg.id)) pending.get(msg.id)();
+        if (msg.method === "Network.requestWillBeSent") {
+            requests.push({
+                url: msg.params.request.url,
+                method: msg.params.request.method,
+                postData: msg.params.request.postData,
+                type: msg.params.type,
+            });
+        }
         if (msg.method === "Network.responseReceived") {
             responses.push({
                 url: msg.params.response.url,
@@ -242,7 +251,7 @@ async function watchNetwork(state) {
         });
     await send("Network.enable");
     await send("Network.setCacheDisabled", { cacheDisabled: true });
-    return { responses, close: () => ws.close() };
+    return { responses, requests, close: () => ws.close() };
 }
 
 const flows = {
@@ -739,7 +748,7 @@ const flows = {
         },
     },
     "admin-products": {
-        about: "Admin Products list against the local server: admin API makes two active products and one archived product; /admin (seed admin) lists exactly GET /products/all (active and inactive, same order and count), each row's name, description, USD price and Active/Inactive chip equal the API, table with NAME/DESCRIPTION/PRICE/STATUS at 1440, cards without a header at 390, Description column gone at 800, no sideways scroll, surface and chip colours are theme tokens; seeded shopper on /admin lands on / and the API answers 403; a 403 from the page's own GET /products/all sends the user to /; light and dark.",
+        about: "Admin Products dashboard against the local server (list, ECA-15; add product, ECA-14): admin API makes two active products and one archived product; /admin (seed admin) lists exactly GET /products/all (active and inactive, same order and count), each row's name, description, USD price and Active/Inactive chip equal the API, table with NAME/DESCRIPTION/PRICE/STATUS at 1440, cards without a header at 390, Description column gone at 800, no sideways scroll, surface and chip colours are theme tokens; seeded shopper on /admin lands on / and the API answers 403; a 403 from the page's own GET /products/all sends the user to /; ADD PRODUCT opens the pop-up (dialog roles, labels, scrim, focus in, Esc and x close, focus back), an empty name, an empty description and a price of -1 each show an error and send no POST /products, a valid product is sent with the price as a JSON number and shows the green saved banner and the new row (name, description, USD price equal the API), price 0 is accepted, the server's 400 and 403 texts for what the client blocks; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -751,8 +760,20 @@ const flows = {
             const rgb = (hex) =>
                 `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
             const COLOURS = {
-                light: { surface: "#fbf9f4", chip: "#7db53c", border: "#d9d3c4", muted: "#56664f" },
-                dark: { surface: "#326e43", chip: "#8cc04a", border: "#77a56a", muted: "#e0e8d8" },
+                light: {
+                    surface: "#fbf9f4",
+                    chip: "#7db53c",
+                    border: "#d9d3c4",
+                    muted: "#56664f",
+                    deep: "#1e3522",
+                },
+                dark: {
+                    surface: "#326e43",
+                    chip: "#8cc04a",
+                    border: "#77a56a",
+                    muted: "#e0e8d8",
+                    deep: "#a9d46e",
+                },
             };
             const ON_FILL = "#1e3522";
             const json = (res) => res.json();
@@ -849,6 +870,39 @@ const flows = {
                     detail: `${noToken.status} / ${asShopper.status}`,
                 });
 
+                // ECA-14: the server's answers for what the form blocks (the text the form shows on a 400).
+                const good = { name: "ECA-14 api", description: "d", price: 1 };
+                const tries = [
+                    ["empty name", { ...good, name: "" }, "Name must be a non-empty string"],
+                    [
+                        "empty description",
+                        { ...good, description: "" },
+                        "Description must be a non-empty string",
+                    ],
+                    ["price -1", { ...good, price: -1 }, "Price must be a non-negative number"],
+                    [
+                        "price as text",
+                        { ...good, price: "5" },
+                        "Price must be a non-negative number",
+                    ],
+                ];
+                for (const [label, body, text] of tries) {
+                    const res = await call("POST", "/products", admin.token, body);
+                    const got = await json(res);
+                    checks.push({
+                        check: `API: POST /products with ${label} is 400 { error: "${text}" }`,
+                        ok: res.status === 400 && got.error === text,
+                        detail: `${res.status} ${JSON.stringify(got)}`,
+                    });
+                }
+                const asShopperPost = await call("POST", "/products", shopper.token, good);
+                const noTokenPost = await call("POST", "/products", undefined, good);
+                checks.push({
+                    check: "API: POST /products is 401 without a token and 403 for the seed shopper",
+                    ok: noTokenPost.status === 401 && asShopperPost.status === 403,
+                    detail: `${noTokenPost.status} / ${asShopperPost.status}`,
+                });
+
                 for (const theme of ["light", "dark"]) {
                     const check = (name, ok, detail) =>
                         checks.push({ check: `${theme}: ${name}`, ok, detail });
@@ -929,7 +983,7 @@ const flows = {
                             tableBg: getComputedStyle(table).backgroundColor,
                             tableRadius: getComputedStyle(table).borderTopLeftRadius,
                             roles: [table.getAttribute("role"), table.querySelector("tbody tr").getAttribute("role"), table.querySelector("tbody td").getAttribute("role")],
-                            actions: [...document.querySelectorAll("main button, main a, main input")].length,
+                            controls: [...document.querySelectorAll("main button, main a, main input")].map((el) => el.textContent.trim()),
                         };
                     })()`);
                     check("h1 is Products", layout.h1 === "Products", layout.h1);
@@ -939,9 +993,9 @@ const flows = {
                         layout.roles.join("/"),
                     );
                     check(
-                        "no button, link or field in the list (read-only; ADD, EDIT and the switch are ECA-14/16/17)",
-                        layout.actions === 0,
-                        `${layout.actions} controls in main`,
+                        "one control in the list view: ADD PRODUCT (EDIT and the switch are ECA-16/17)",
+                        layout.controls.length === 1 && /^add product$/i.test(layout.controls[0]),
+                        JSON.stringify(layout.controls),
                     );
                     if (width >= 768) {
                         check(
@@ -1040,6 +1094,367 @@ const flows = {
                         await page.setWidth(width);
                         await settle(page);
                     }
+
+                    // ECA-14: ADD PRODUCT opens the pop-up; bad forms send nothing; good forms save.
+                    const posts = () =>
+                        net.requests.filter(
+                            (r) => r.method === "POST" && r.url === `${base}/products`,
+                        );
+                    const listCalls = () =>
+                        net.responses.filter(
+                            (r) => r.url === `${base}/products/all` && r.type !== "Preflight",
+                        ).length;
+                    const colour = (value) => {
+                        // Chrome may report color-mix() as color(srgb r g b / a): normalise to rgba.
+                        const m =
+                            /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(
+                                value,
+                            );
+                        if (!m) return value;
+                        const [r, g, b] = [m[1], m[2], m[3]].map((n) =>
+                            Math.round(Number(n) * 255),
+                        );
+                        return `rgba(${r}, ${g}, ${b}, ${Number(m[4] ?? 1)})`;
+                    };
+                    const scrimWant = (hex) => {
+                        const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+                        return `rgba(${r}, ${g}, ${b}, 0.4)`;
+                    };
+                    const openForm = async () => {
+                        await page.run(`(() => {
+                            const btn = [...document.querySelectorAll("main .cm-admin-head button")].find((b) => /add product/i.test(b.textContent));
+                            btn.focus();
+                            btn.click();
+                        })()`);
+                        await page.waitFor("[role=dialog]", 5000);
+                        await sleep(150);
+                    };
+                    const fillForm = (name, description, price) =>
+                        page.run(`(() => {
+                            const set = (id, value) => {
+                                const el = document.querySelector(id);
+                                el.value = value;
+                                el.dispatchEvent(new Event("input", { bubbles: true }));
+                            };
+                            set("#product-name", ${q(name)});
+                            set("#product-description", ${q(description)});
+                            set("#product-price", ${q(price)});
+                        })()`);
+                    const submitForm = async () => {
+                        await page.run(
+                            `document.querySelector("[role=dialog] button[type=submit]").click()`,
+                        );
+                        await sleep(500);
+                    };
+                    const formFacts = () =>
+                        page.run(`(() => {
+                            const d = document.querySelector("[role=dialog]");
+                            const r = d.getBoundingClientRect();
+                            const scrim = document.querySelector(".cm-modal-scrim");
+                            const errs = [...d.querySelectorAll(".cm-field-error")].map((e) => e.textContent.trim());
+                            const invalid = [...d.querySelectorAll("[aria-invalid=true]")].map((e) => e.id);
+                            return {
+                                role: d.getAttribute("role"),
+                                modal: d.getAttribute("aria-modal"),
+                                title: document.getElementById(d.getAttribute("aria-labelledby"))?.textContent.trim(),
+                                labels: [...d.querySelectorAll("label")].map((l) => l.textContent.trim()),
+                                buttons: [...d.querySelectorAll(".cm-modal-actions button")].map((b) => b.textContent.trim()),
+                                hits: [...d.querySelectorAll("button")].map((b) => { const x = b.getBoundingClientRect(); return [Math.round(x.width), Math.round(x.height)]; }),
+                                left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), width: Math.round(r.width),
+                                scrim: getComputedStyle(scrim).backgroundColor,
+                                scrimFixed: getComputedStyle(scrim).position,
+                                modalBg: getComputedStyle(d).backgroundColor,
+                                focus: document.activeElement?.id || document.activeElement?.className || document.activeElement?.tagName,
+                                inert: !!document.querySelector(".cm-admin [inert]"),
+                                bodyOverflow: getComputedStyle(document.body).overflow,
+                                errs, invalid,
+                                banner: d.querySelector(".cm-banner-error")?.textContent.trim() ?? null,
+                                scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                                vw: document.documentElement.clientWidth,
+                            };
+                        })()`);
+
+                    // AC4: header row and ADD PRODUCT placement.
+                    const head = await page.run(`(() => {
+                        const h1 = document.querySelector(".cm-admin-head h1").getBoundingClientRect();
+                        const b = document.querySelector(".cm-admin-head button").getBoundingClientRect();
+                        const main = document.querySelector(".cm-admin").getBoundingClientRect();
+                        return { h1: [h1.left, h1.top, h1.bottom].map(Math.round), btn: [b.left, b.right, b.top, b.width, b.height].map(Math.round), main: [main.left, main.right].map(Math.round) };
+                    })()`);
+                    check(
+                        width >= 768
+                            ? "ADD PRODUCT sits at the right end of the header row, level with the heading"
+                            : "ADD PRODUCT is full width under the heading",
+                        width >= 768
+                            ? Math.abs(head.btn[1] - head.main[1]) <= 1 && head.btn[2] < head.h1[2]
+                            : head.btn[2] >= head.h1[2] &&
+                                  Math.abs(head.btn[3] - (head.main[1] - head.main[0])) <= 1,
+                        JSON.stringify(head),
+                    );
+                    check(
+                        "ADD PRODUCT is at least 44px tall",
+                        head.btn[4] >= 44,
+                        `${head.btn[4]}px`,
+                    );
+
+                    // AC5: opens the shared pop-up.
+                    await openForm();
+                    let f = await formFacts();
+                    check(
+                        "ADD PRODUCT opens a modal dialog titled ADD PRODUCT with NAME / DESCRIPTION / PRICE (USD) and CANCEL + ADD PRODUCT",
+                        f.role === "dialog" &&
+                            f.modal === "true" &&
+                            /^add product$/i.test(f.title) &&
+                            JSON.stringify(f.labels.map((x) => x.toUpperCase())) ===
+                                JSON.stringify(["NAME", "DESCRIPTION", "PRICE (USD)"]) &&
+                            JSON.stringify(f.buttons.map((x) => x.toUpperCase())) ===
+                                JSON.stringify(["CANCEL", "ADD PRODUCT"]),
+                        JSON.stringify({ t: f.title, l: f.labels, b: f.buttons }),
+                    );
+                    check(
+                        "focus is on NAME, the page behind is inert, the page does not scroll",
+                        f.focus === "product-name" && f.inert && f.bodyOverflow === "hidden",
+                        `focus ${f.focus}, inert ${f.inert}, body overflow ${f.bodyOverflow}`,
+                    );
+                    check(
+                        "scrim is --primary-deep at 40% and covers the viewport",
+                        colour(f.scrim) === scrimWant(want.deep) && f.scrimFixed === "fixed",
+                        `${colour(f.scrim)} want ${scrimWant(want.deep)}`,
+                    );
+                    check(
+                        "modal is the surface colour and every button is at least 44x44",
+                        f.modalBg === rgb(want.surface) &&
+                            f.hits.every(([w, h]) => w >= 44 && h >= 44),
+                        `${f.modalBg}; ${JSON.stringify(f.hits)}`,
+                    );
+                    check(
+                        width >= 768
+                            ? "modal is 560px wide and centred"
+                            : "modal is an inset sheet: 12px from each side, near the top",
+                        width >= 768
+                            ? f.width === 560 && Math.abs(f.left - (f.vw - f.right)) <= 1
+                            : f.left === 12 && f.vw - f.right === 12 && f.top <= 24,
+                        `left ${f.left}, right gap ${f.vw - f.right}, width ${f.width}, top ${f.top}`,
+                    );
+                    check("no sideways scroll with the form open", f.scroll <= 0, `${f.scroll}px`);
+                    screenshots.push(await shot(`admin-add-form-${theme}-${width}`));
+
+                    // AC3: each bad form shows an error and sends no POST /products.
+                    const postsBefore = posts().length;
+                    const bad = [
+                        ["empty name", ["", "Shaded.", "5"], "product-name", "Name is required."],
+                        [
+                            "empty description",
+                            ["ECA-14 bad", "   ", "5"],
+                            "product-description",
+                            "Description is required.",
+                        ],
+                        [
+                            "price -1",
+                            ["ECA-14 bad", "Shaded.", "-1"],
+                            "product-price",
+                            "Price must be a number of 0 or more.",
+                        ],
+                    ];
+                    for (const [label, values, id, text] of bad) {
+                        await fillForm(...values);
+                        await submitForm();
+                        f = await formFacts();
+                        check(
+                            `${label}: error "${text}" on the field, aria-invalid, form stays open, focus on the field`,
+                            f.errs.length === 1 &&
+                                f.errs[0] === text &&
+                                f.invalid.length === 1 &&
+                                f.invalid[0] === id &&
+                                f.focus === id,
+                            JSON.stringify({ errs: f.errs, invalid: f.invalid, focus: f.focus }),
+                        );
+                    }
+                    check(
+                        "the three bad forms sent no POST /products (Network requests)",
+                        posts().length === postsBefore,
+                        `${posts().length - postsBefore} POST requests`,
+                    );
+                    await fillForm("", "", "-1");
+                    await submitForm();
+                    f = await formFacts();
+                    check(
+                        "all three bad at once: three errors, still no POST",
+                        f.errs.length === 3 && posts().length === postsBefore,
+                        JSON.stringify(f.errs),
+                    );
+                    screenshots.push(await shot(`admin-add-errors-${theme}-${width}`));
+
+                    // AC5: Esc closes, focus returns to ADD PRODUCT; then the x and CANCEL do the same.
+                    const closeWith = async (how) => {
+                        await page.run(
+                            how === "esc"
+                                ? `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`
+                                : how === "x"
+                                  ? `document.querySelector(".cm-modal-close").click()`
+                                  : `document.querySelector(".cm-modal-actions .btn-secondary").click()`,
+                        );
+                        await sleep(300);
+                        return page.run(`({
+                            open: !!document.querySelector("[role=dialog]"),
+                            focus: document.activeElement?.textContent.trim(),
+                            inert: !!document.querySelector(".cm-admin [inert]"),
+                            overflow: getComputedStyle(document.body).overflow,
+                        })`);
+                    };
+                    for (const how of ["esc", "x", "cancel"]) {
+                        const closed = await closeWith(how);
+                        check(
+                            `${how === "esc" ? "Esc" : how === "x" ? "the x" : "CANCEL"} closes the form, focus returns to ADD PRODUCT, the page is live again`,
+                            !closed.open &&
+                                /^add product$/i.test(closed.focus) &&
+                                !closed.inert &&
+                                closed.overflow !== "hidden",
+                            JSON.stringify(closed),
+                        );
+                        await openForm();
+                    }
+                    f = await formFacts();
+                    check(
+                        "reopened form is empty",
+                        f.errs.length === 0 &&
+                            (await page.run(`document.querySelector("#product-name").value`)) ===
+                                "",
+                        JSON.stringify(f.errs),
+                    );
+                    await closeWith("esc");
+
+                    // AC2 + AC5 + AC6: a valid product, sent with the price as a JSON number.
+                    const nameA = `ECA-14 ${theme} ${width} ${mark}`;
+                    const descA = `ECA-14 description ${theme} ${width} ${mark}`;
+                    const listBefore = listCalls();
+                    const sentBefore = posts().length;
+                    const respBefore = net.responses.length;
+                    await openForm();
+                    await fillForm(`  ${nameA}  `, descA, "24.5");
+                    await submitForm();
+                    await page.waitFor(".cm-saved", 10000);
+                    await sleep(500);
+                    const sent = posts().slice(sentBefore);
+                    const body = sent[0]?.postData ? JSON.parse(sent[0].postData) : null;
+                    const created = net.responses
+                        .slice(respBefore)
+                        .find((r) => r.url === `${base}/products` && r.type !== "Preflight");
+                    check(
+                        "exactly one POST /products, body price is a JSON number, name is trimmed",
+                        sent.length === 1 &&
+                            body !== null &&
+                            typeof body.price === "number" &&
+                            body.price === 24.5 &&
+                            body.name === nameA &&
+                            body.description === descA,
+                        JSON.stringify(body),
+                    );
+                    check(
+                        "the browser's POST /products answered 201",
+                        created?.status === 201,
+                        created?.status ?? "no POST response seen",
+                    );
+                    const afterList = await json(await call("GET", "/products/all", admin.token));
+                    const mine = afterList.find((p) => p.name === nameA);
+                    if (mine) made.push(mine);
+                    check(
+                        "API: the new product is in GET /products/all, active, with the sent price",
+                        !!mine &&
+                            mine.isActive === true &&
+                            mine.price === 24.5 &&
+                            mine.description === descA,
+                        JSON.stringify(
+                            mine ? { price: mine.price, isActive: mine.isActive } : null,
+                        ),
+                    );
+                    const saved = await page.run(`(() => {
+                        const el = document.querySelector(".cm-saved");
+                        const t = document.querySelector(".cm-admin-table").getBoundingClientRect();
+                        const b = el.getBoundingClientRect();
+                        const cs = getComputedStyle(el);
+                        return {
+                            text: el.textContent.trim(), role: el.getAttribute("role"),
+                            bg: cs.backgroundColor, color: cs.color,
+                            above: b.bottom <= t.top, left: Math.round(b.left), right: Math.round(b.right),
+                            tableLeft: Math.round(t.left), tableRight: Math.round(t.right),
+                            open: !!document.querySelector("[role=dialog]"),
+                            inert: !!document.querySelector(".cm-admin [inert]"),
+                            focus: document.activeElement?.textContent.trim(),
+                        };
+                    })()`);
+                    check(
+                        `green banner "${nameA} saved." above the table, same width, --tertiary with --on-fill text, role=status`,
+                        saved.text === `${nameA} saved.` &&
+                            saved.role === "status" &&
+                            saved.bg === rgb(want.chip) &&
+                            saved.color === rgb(ON_FILL) &&
+                            saved.above &&
+                            saved.left === saved.tableLeft &&
+                            saved.right === saved.tableRight,
+                        JSON.stringify(saved),
+                    );
+                    check(
+                        "the form closed, the page is live, focus is back on ADD PRODUCT",
+                        !saved.open && !saved.inert && /^add product$/i.test(saved.focus),
+                        JSON.stringify({
+                            open: saved.open,
+                            inert: saved.inert,
+                            focus: saved.focus,
+                        }),
+                    );
+                    check(
+                        "the list was fetched again without a reload (one more GET /products/all)",
+                        listCalls() === listBefore + 1,
+                        `${listCalls() - listBefore} more list calls`,
+                    );
+                    const rowsAfter = await rowsFacts();
+                    const row = rowsAfter.find((r) => r.name === nameA);
+                    check(
+                        "the new row shows the same name, description and USD price as the API",
+                        !!row &&
+                            row.description === descA &&
+                            row.price === usd.format(24.5) &&
+                            row.chip === "Active",
+                        JSON.stringify(row ? { price: row.price, chip: row.chip } : null),
+                    );
+                    check(
+                        "rows are exactly the API's list again (same set, same order)",
+                        JSON.stringify(rowsAfter.map((r) => r.name)) ===
+                            JSON.stringify(afterList.map((p) => p.name)),
+                        `${rowsAfter.length} rows, API ${afterList.length}`,
+                    );
+                    screenshots.push(await shot(`admin-saved-${theme}-${width}`, { full: true }));
+
+                    // AC6: price 0 is allowed.
+                    const nameZ = `ECA-14 zero ${theme} ${width} ${mark}`;
+                    await openForm();
+                    await fillForm(nameZ, `ECA-14 free ${mark}`, "0");
+                    await submitForm();
+                    await page.waitFor(".cm-saved", 10000);
+                    await sleep(500);
+                    const zeroBody = JSON.parse(posts().at(-1).postData);
+                    const zeroList = await json(await call("GET", "/products/all", admin.token));
+                    const zero = zeroList.find((p) => p.name === nameZ);
+                    if (zero) made.push(zero);
+                    const zeroRow = (await rowsFacts()).find((r) => r.name === nameZ);
+                    check(
+                        "price 0: sent as the number 0, saved (201), API price 0, row shows $0.00, banner names it",
+                        zeroBody.price === 0 &&
+                            typeof zeroBody.price === "number" &&
+                            zero?.price === 0 &&
+                            zeroRow?.price === usd.format(0) &&
+                            (await page.run(
+                                `document.querySelector(".cm-saved").textContent.trim()`,
+                            )) === `${nameZ} saved.`,
+                        `${zeroBody.price} / ${zero?.price} / ${zeroRow?.price}`,
+                    );
+                    check(
+                        "no console errors through the add flow",
+                        page.consoleErrors.length === errorsBefore,
+                        page.consoleErrors.slice(errorsBefore, errorsBefore + 3).join(" | ") ||
+                            "none",
+                    );
                 }
 
                 // AC3: a shopper on /admin lands on the shop; the server says 403.

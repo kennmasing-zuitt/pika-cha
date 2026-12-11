@@ -6,3 +6,11 @@ export async function listAll() {
     const { data } = await api.get("/products/all");
     return data;
 }
+
+// POST /products (admin only) { name, description, price: number } -> 201 the new product.
+// 400 { error: "Name must be a non-empty string" | "Description must be a non-empty string" |
+// "Price must be a non-negative number" }, 401 / 403 { message }.
+export async function createProduct({ name, description, price }) {
+    const { data } = await api.post("/products", { name, description, price });
+    return data;
+}
