@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { api } from "../../api.js";
 import {
+    cartAtCap200,
     cartNotFound404,
     cartNotFoundOnClear404,
     cartEmptyList200,
@@ -10,6 +11,9 @@ import {
     checkedOut201,
     cleared200,
     invalidProductId400,
+    limitedSupply400,
+    productNotAvailable400,
+    unavailableItems400,
     itemNotFound404,
     noItemsInCart404,
     noItemsToCheckout404,
@@ -621,7 +625,7 @@ describe("cart store", () => {
             const { cart } = await signIn(shopperDetails);
             calls.length = 0;
             serve({ [checkoutUrl]: { status: 404, data }, ...emptied });
-            expect(await cart.checkout()).toEqual({ ok: false });
+            expect(await cart.checkout()).toEqual({ ok: false, status: 404 });
             expect(cart.checkoutError).toBe(text);
             expect(calls).toEqual([checkoutUrl, "GET /cart/get-cart"]);
             expect(cart.count).toBe(0);
@@ -633,7 +637,7 @@ describe("cart store", () => {
             const { cart } = await signIn(shopperDetails);
             calls.length = 0;
             serve({ [checkoutUrl]: { status: 500, data: serverError } });
-            expect(await cart.checkout()).toEqual({ ok: false });
+            expect(await cart.checkout()).toEqual({ ok: false, status: 500 });
             expect(calls).toEqual([checkoutUrl]);
             expect(cart.checkoutError).toBe(serverError.error.message);
             expect(cart.cart).toEqual(cartWithItems200.cart);
@@ -684,5 +688,55 @@ describe("cart store", () => {
             expect(cart.checkoutError).toBe("");
             expect(cart.checkingOut).toBe(false);
         });
+    });
+});
+
+describe("cart store supply (ECA-30)", () => {
+    it("quantityOf is the quantity of that line, 0 when it is not in the cart", async () => {
+        serve({ "GET /cart/get-cart": { status: 200, data: cartAtCap200 } });
+        const { cart } = await signIn(shopperDetails);
+        expect(cart.quantityOf(product._id)).toBe(5);
+        expect(cart.quantityOf("6650a1b2c3d4e5f6071829ff")).toBe(0);
+    });
+
+    it("quantityOf is 0 for an empty cart (404)", async () => {
+        serve({ "GET /cart/get-cart": { status: 404, data: cartNotFound404 } });
+        const { cart } = await signIn(shopperDetails);
+        expect(cart.quantityOf(product._id)).toBe(0);
+    });
+
+    it("a checkout 400 returns status 400, shows the server message and keeps the cart", async () => {
+        serve(getOk);
+        const { cart } = await signIn(shopperDetails);
+        calls.length = 0;
+        serve({ "POST /orders/checkout": { status: 400, data: unavailableItems400 } });
+        expect(await cart.checkout()).toEqual({ ok: false, status: 400 });
+        expect(cart.checkoutError).toBe("Remove unavailable items to check out.");
+        expect(calls).toEqual(["POST /orders/checkout"]);
+        expect(cart.cart).toEqual(cartWithItems200.cart);
+        expect(cart.checkingOut).toBe(false);
+    });
+
+    it.each([
+        [limitedSupply400, "Limited supply: max 5"],
+        [productNotAvailable400, "Product is not available"],
+    ])("an add the server refuses (400) throws and keeps the cart: %#", async (data, text) => {
+        serve(getOk);
+        const { cart } = await signIn(shopperDetails);
+        serve({ "POST /cart/add-to-cart": { status: 400, data } });
+        await expect(cart.add(product, 4)).rejects.toMatchObject({ response: { status: 400 } });
+        expect(cart.cart).toEqual(cartWithItems200.cart);
+        expect(cart.count).toBe(3);
+        expect(data.message).toBe(text);
+    });
+
+    it("an update above 5 (400) puts the server message under that line and keeps the cart", async () => {
+        serve(getOk);
+        const { cart } = await signIn(shopperDetails);
+        serve({ "PATCH /cart/update-cart-quantity": { status: 400, data: limitedSupply400 } });
+        expect(await cart.setQuantity(product._id, 6)).toBe(false);
+        expect(cart.rowErrors[product._id]).toBe("Limited supply: max 5");
+        expect(cart.cart).toEqual(cartWithItems200.cart);
+        expect(cart.updating).toBe("");
     });
 });

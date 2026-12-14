@@ -1,8 +1,10 @@
 <script setup>
-    import { ref, watch } from "vue";
+    import { computed, ref, watch } from "vue";
     import { RouterLink, useRoute } from "vue-router";
     import { messageOf } from "../../../lib/apiError.js";
+    import StatusTag from "../../../components/StatusTag.vue";
     import { formatPrice } from "../../../lib/money.js";
+    import { unavailableTag } from "../../../lib/supply.js";
     import { useAuthStore } from "../../auth/auth.store.js";
     import { getProduct } from "../catalog.api.js";
     import AddToCart from "../../cart/components/AddToCart.vue";
@@ -14,6 +16,8 @@
     const product = ref(null);
     const loading = ref(true);
     const error = ref("");
+    // "Out of stock" / "Discontinued" / "Not for sale right now" when the server says isActive is false.
+    const tag = computed(() => unavailableTag(product.value));
 
     // The newest request wins: a slow answer for an earlier id is dropped.
     let latest = 0;
@@ -51,8 +55,13 @@
                 <h1 class="h-anton cm-product-title">{{ product.name }}</h1>
                 <p class="cm-product-description">{{ product.description }}</p>
                 <p class="price cm-product-price">{{ formatPrice(product.price) }}</p>
-                <AddToCart v-if="auth.role === 'shopper'" :key="product._id" :product="product" />
-                <div v-if="auth.role === 'guest'" class="cm-guest-block">
+                <StatusTag v-if="tag && auth.role !== 'admin'" :text="tag" />
+                <AddToCart
+                    v-else-if="auth.role === 'shopper'"
+                    :key="product._id"
+                    :product="product"
+                />
+                <div v-else-if="auth.role === 'guest'" class="cm-guest-block">
                     <RouterLink class="btn btn-primary" :to="{ name: 'Login' }">Log in</RouterLink>
                     <p class="text-muted-cm">You need an account to add to cart.</p>
                 </div>

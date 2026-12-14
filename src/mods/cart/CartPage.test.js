@@ -19,6 +19,10 @@ import {
     cleared200,
     noItemsInCart404,
     cartWithMissingProduct200,
+    cartAtCap200,
+    cartWithLine200,
+    limitedSupply400,
+    unavailableItems400,
     itemNotFound404,
     quantityUpdatedDown200,
     quantityUpdatedUp200,
@@ -26,7 +30,14 @@ import {
     removedLast200,
 } from "../../mocks/cart.js";
 import { fakeAdapter } from "../../mocks/http.js";
-import { activeProducts, notFoundError, serverError } from "../../mocks/products.js";
+import {
+    activeProducts,
+    archivedProduct,
+    discontinuedProduct,
+    notFoundError,
+    outOfStockProduct,
+    serverError,
+} from "../../mocks/products.js";
 import { shopperDetails } from "../../mocks/users.js";
 import { useAuthStore } from "../auth/auth.store.js";
 import TinImage from "../catalog/components/TinImage.vue";
@@ -141,7 +152,7 @@ describe("CartPage", () => {
         expect(wrapper.find("[role=alert]").exists()).toBe(false);
     });
 
-    it("marks a row Unavailable when its product call fails; the other rows are unaffected", async () => {
+    it("shows Couldn't load this item on a row when its product call fails; the other rows are unaffected", async () => {
         const { wrapper } = await open({
             ...cartOk(cartWithMissingProduct200),
             ...products,
@@ -150,7 +161,7 @@ describe("CartPage", () => {
         const rows = wrapper.findAll(".cm-cart-row");
         expect(rows).toHaveLength(3);
         expect(rows[0].find(".cm-cart-name").text()).toBe(first.name);
-        expect(rows[2].find(".cm-cart-name").text()).toBe("Unavailable");
+        expect(rows[2].find(".cm-cart-name").text()).toBe("Couldn't load this item");
         expect(rows[2].find(".cm-cart-each").exists()).toBe(false);
         expect(rows[2].find(".cm-qty-value").text()).toBe("4");
         expect(rows[2].find(".cm-cart-subtotal").text()).toBe("$400.00");
@@ -623,14 +634,14 @@ describe("CartPage", () => {
             expect(removeOf(wrapper, 0).attributes("disabled")).toBeUndefined();
         });
 
-        it("an Unavailable row can be removed, with no banner", async () => {
+        it("a row that could not load can be removed, with no banner", async () => {
             const missing = cartWithMissingProduct200.cart.cartItems[2].productId;
             const { wrapper } = await open({
                 ...cartOk(cartWithMissingProduct200),
                 ...products,
                 [`GET /products/${missing}`]: { status: 404, data: notFoundError },
             });
-            const btn = wrapper.find("button[aria-label='Remove Unavailable']");
+            const btn = wrapper.find(`button[aria-label="Remove Couldn't load this item"]`);
             expect(btn.exists()).toBe(true);
             const after = { ...cartWithItems200.cart };
             api.defaults.adapter = fakeAdapter({
@@ -962,5 +973,158 @@ describe("CartPage", () => {
             expect(again.find(".cm-order-placed").exists()).toBe(false);
             expect(again.find(".cm-cart-empty-title").text()).toBe("Nothing in the bowl yet");
         });
+    });
+});
+
+describe("CartPage supply (ECA-30)", () => {
+    const checkoutUrl = "POST /orders/checkout";
+    const checkoutButton = (w) => w.find("button.cm-cart-checkout");
+    const blockedLine = (w) => w.find(".cm-cart-blocked");
+    const productRoute = (product) => ({
+        [`GET /products/${product._id}`]: { status: 200, data: product },
+    });
+    const withInactive = (inactive) => ({
+        ...cartOk(cartWithLine200(inactive._id)),
+        ...products,
+        ...productRoute(inactive),
+    });
+
+    it("an active cart leaves CHECK OUT enabled with no line", async () => {
+        const { wrapper } = await open({ ...cartOk(cartWithItems200), ...products });
+        expect(checkoutButton(wrapper).attributes("disabled")).toBeUndefined();
+        expect(blockedLine(wrapper).exists()).toBe(false);
+        expect(wrapper.find(".cm-tag").exists()).toBe(false);
+    });
+
+    it.each([
+        [outOfStockProduct, "Out of stock"],
+        [discontinuedProduct, "Discontinued"],
+        [archivedProduct, "Not for sale right now"],
+    ])(
+        "an inactive line (%#) shows %s and holds CHECK OUT with the line above it",
+        async (inactive, text) => {
+            const { wrapper, calls } = await open(withInactive(inactive));
+            const rows = wrapper.findAll(".cm-cart-row");
+            expect(rows[1].find(".cm-tag").text()).toBe(text);
+            expect(rows[0].find(".cm-tag").exists()).toBe(false);
+            expect(checkoutButton(wrapper).attributes("disabled")).toBeDefined();
+            expect(blockedLine(wrapper).text()).toBe("Remove unavailable items to check out.");
+            await checkoutButton(wrapper).trigger("click");
+            expect(calls).not.toContain(checkoutUrl);
+        },
+    );
+
+    it("a line whose product call failed holds CHECK OUT too", async () => {
+        const { wrapper } = await open({
+            ...cartOk(cartWithMissingProduct200),
+            ...products,
+            "GET /products/6650a1b2c3d4e5f6071829ff": { status: 404, data: notFoundError },
+        });
+        expect(checkoutButton(wrapper).attributes("disabled")).toBeDefined();
+        expect(blockedLine(wrapper).exists()).toBe(true);
+    });
+
+    it("a product still loading does not hold CHECK OUT", async () => {
+        api.defaults.adapter = (config) =>
+            config.url.startsWith("/products/")
+                ? new Promise(() => {})
+                : fakeAdapter(cartOk(cartWithItems200))(config);
+        useAuthStore().user = shopperDetails;
+        const wrapper = mount(CartPage, {
+            attachTo: document.body,
+            global: { stubs: { RouterLink: true } },
+        });
+        await flushPromises();
+        expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+        expect(checkoutButton(wrapper).attributes("disabled")).toBeUndefined();
+        expect(blockedLine(wrapper).exists()).toBe(false);
+    });
+
+    it("Remove works on an inactive row and releases CHECK OUT", async () => {
+        const routes = withInactive(outOfStockProduct);
+        const { wrapper } = await open(routes);
+        const removeUrl = `PATCH /cart/${outOfStockProduct._id}/remove-from-cart`;
+        Object.assign(routes, {
+            [removeUrl]: {
+                status: 200,
+                data: {
+                    message: "Item removed from cart successfully",
+                    updatedCart: cartWithItems200.cart,
+                },
+            },
+            ...cartOk({
+                cart: { ...cartWithItems200.cart, cartItems: [cartWithItems200.cart.cartItems[0]] },
+            }),
+        });
+        await wrapper.findAll("button.cm-cart-remove")[1].trigger("click");
+        await flushPromises();
+        expect(wrapper.findAll(".cm-cart-row")).toHaveLength(1);
+        expect(wrapper.find(".cm-tag").exists()).toBe(false);
+        expect(blockedLine(wrapper).exists()).toBe(false);
+        expect(checkoutButton(wrapper).attributes("disabled")).toBeUndefined();
+    });
+
+    it("a checkout 400 shows the server message, keeps the rows and asks for the products again", async () => {
+        const routes = {
+            ...cartOk(cartWithItems200),
+            ...products,
+            [checkoutUrl]: { status: 400, data: unavailableItems400 },
+        };
+        const { wrapper, calls } = await open(routes);
+        // The second product is switched off behind the page.
+        Object.assign(
+            routes,
+            productRoute({ ...second, isActive: false, unavailableReason: "discontinued" }),
+        );
+        await checkoutButton(wrapper).trigger("click");
+        await flushPromises();
+        expect(calls.filter((c) => c === checkoutUrl)).toHaveLength(1);
+        expect(wrapper.find(".cm-error[role=alert]").text()).toBe(
+            "Remove unavailable items to check out.",
+        );
+        expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+        expect(wrapper.find(".cm-order-placed").exists()).toBe(false);
+        expect(calls.filter((c) => c === `GET /products/${second._id}`)).toHaveLength(2);
+        expect(wrapper.findAll(".cm-cart-row")[1].find(".cm-tag").text()).toBe("Discontinued");
+        expect(checkoutButton(wrapper).attributes("disabled")).toBeDefined();
+        expect(blockedLine(wrapper).exists()).toBe(true);
+    });
+
+    it("a checkout 500 does not ask for the products again", async () => {
+        const { wrapper, calls } = await open({
+            ...cartOk(cartWithItems200),
+            ...products,
+            [checkoutUrl]: { status: 500, data: serverError },
+        });
+        await checkoutButton(wrapper).trigger("click");
+        await flushPromises();
+        expect(calls.filter((c) => c === `GET /products/${first._id}`)).toHaveLength(1);
+    });
+
+    it("a row at 5 has + disabled with the cap line and sends nothing on click", async () => {
+        const { wrapper, calls, bodies } = await open({ ...cartOk(cartAtCap200), ...products });
+        const rows = wrapper.findAll(".cm-cart-row");
+        const plus = rows[0].find(`button[aria-label='Increase quantity of ${first.name}']`);
+        expect(rows[0].find(".cm-qty-value").text()).toBe("5");
+        expect(plus.attributes("disabled")).toBeDefined();
+        expect(rows[0].find(".cm-limit").text()).toBe("Limited supply: max 5");
+        expect(rows[1].find(".cm-limit").exists()).toBe(false);
+        await plus.trigger("click");
+        expect(bodies).toEqual([]);
+        expect(calls.filter((c) => c.startsWith("PATCH"))).toEqual([]);
+    });
+
+    it("an update the server refuses (400) shows its message under the row and keeps the quantity", async () => {
+        const { wrapper } = await open({
+            ...cartOk(cartWithItems200),
+            ...products,
+            "PATCH /cart/update-cart-quantity": { status: 400, data: limitedSupply400 },
+        });
+        const row = wrapper.findAll(".cm-cart-row")[0];
+        await row.find(`button[aria-label='Increase quantity of ${first.name}']`).trigger("click");
+        await flushPromises();
+        expect(row.find("[role=alert]").text()).toBe("Limited supply: max 5");
+        expect(row.find(".cm-qty-value").text()).toBe("2");
+        expect(row.find(".cm-cart-subtotal").text()).toBe("$3,600.00");
     });
 });

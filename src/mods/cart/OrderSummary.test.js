@@ -133,3 +133,31 @@ describe("OrderSummary", () => {
         });
     });
 });
+
+describe("OrderSummary blocked (ECA-30)", () => {
+    const line = (w) => w.find(".cm-cart-blocked");
+
+    it("blocked disables CHECK OUT, shows the line above it and emits nothing on click", async () => {
+        const w = show({ count: 3, total: 10, blocked: true });
+        const button = w.find("button.cm-cart-checkout");
+        expect(button.attributes("disabled")).toBeDefined();
+        expect(line(w).text()).toBe("Remove unavailable items to check out.");
+        expect(line(w).attributes("role")).toBe("status");
+        const kids = w.findAll(".cm-cart-summary > *");
+        const at = (cls) => kids.findIndex((el) => el.classes().includes(cls));
+        expect(at("cm-cart-blocked")).toBe(at("cm-cart-checkout") - 1);
+        await button.trigger("click");
+        expect(w.emitted("checkout")).toBeUndefined();
+    });
+
+    it("not blocked: no line and CHECK OUT is enabled", () => {
+        const w = show({ count: 3, total: 10 });
+        expect(line(w).exists()).toBe(false);
+        expect(w.find("button.cm-cart-checkout").attributes("disabled")).toBeUndefined();
+    });
+
+    it("keeps CLEAR CART enabled while blocked", () => {
+        const w = show({ count: 3, total: 10, blocked: true });
+        expect(w.find("button.cm-cart-clear").attributes("disabled")).toBeUndefined();
+    });
+});

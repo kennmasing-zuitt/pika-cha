@@ -374,6 +374,10 @@ Keep text minimal: layout explains the action. Approved lines:
 - Catalog heading: "Shop all". Product page: "Back to shop" link; guest button "Log in".
   Product card: "View →". Admin, after a deactivate: "<name> is hidden from the shop. Turn it back on any time."
   (Approved by Kenneth 2026-12-11.)
+- Cart and product page, supply (ECA-30; approved by Kenneth 2026-12-13): **"Couldn't load this item"** (a cart row
+  whose product request failed), tags **"Out of stock"**, **"Discontinued"**, **"Not for sale right now"** (inactive
+  product, by the server's reason; none = "Not for sale right now"), **"Remove unavailable items to check out."**
+  (above a held CHECK OUT), **"Limited supply: max 5"** (at the cap of 5 per product).
 
 Don't add counts ("6 matcha", "7 products · 6 active"), repeated taglines or
 helper text beyond these. Field labels and error messages are always allowed.
@@ -421,6 +425,10 @@ texture is sparse hatching where an object meets the ground.
 - `theme-toggle`: see Theme switch.
 - `footer`: Band fill, On-band text, the only place the tagline appears.
 - `error-banner`: vermilion with icon and short message.
+- `status-tag`: small outlined pill, Text on Surface, uppercase tracked label (same shape as the
+  Active chip). Says why a product can't be bought: Out of stock, Discontinued, Not for sale right
+  now. Shown on the cart row and instead of Add to cart on the product page.
+  TODO(ECA-30): Kenneth confirms the look (Figma has no tag frame).
 - `divider`: 1px Border fill, `aria-hidden`.
 
 ## Do's and Don'ts

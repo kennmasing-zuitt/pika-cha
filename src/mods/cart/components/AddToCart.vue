@@ -1,7 +1,8 @@
 <script setup>
-    import { ref } from "vue";
+    import { computed, ref, watch } from "vue";
     import { RouterLink } from "vue-router";
     import { messageOf } from "../../../lib/apiError.js";
+    import { MAX_PER_PRODUCT } from "../../../lib/supply.js";
     import { useCartStore } from "../cart.store.js";
     import QuantityStepper from "./QuantityStepper.vue";
 
@@ -16,8 +17,17 @@
     // Set after a 201: the quantity that click added.
     const added = ref(0);
 
+    // The cap is per product: what the cart already holds counts (add-to-cart accumulates).
+    const remaining = computed(() =>
+        Math.max(0, MAX_PER_PRODUCT - cart.quantityOf(props.product._id)),
+    );
+    // After an add the cart grows: keep the stepper inside what is left.
+    watch(remaining, (left) => {
+        if (left >= 1 && quantity.value > left) quantity.value = left;
+    });
+
     async function addToCart() {
-        if (busy.value) return;
+        if (busy.value || remaining.value < 1) return;
         busy.value = true;
         error.value = "";
         const sent = quantity.value;
@@ -38,10 +48,15 @@
             <i class="bi bi-check-circle" aria-hidden="true"></i>
             Added {{ added }} × {{ product.name }} to your cart.
         </p>
-        <QuantityStepper v-model="quantity" :disabled="busy" />
+        <QuantityStepper v-model="quantity" :disabled="busy" :max="remaining" />
         <p v-if="error" class="cm-error" role="alert">{{ error }}</p>
         <div class="cm-add-row">
-            <button type="button" class="btn btn-primary" :disabled="busy" @click="addToCart">
+            <button
+                type="button"
+                class="btn btn-primary"
+                :disabled="busy || remaining < 1"
+                @click="addToCart"
+            >
                 Add to cart
             </button>
             <RouterLink v-if="added" class="btn btn-secondary" to="/cart">View cart</RouterLink>

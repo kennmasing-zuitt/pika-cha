@@ -32,8 +32,24 @@ export const archivedProduct = {
     description: "No longer sold.",
     price: 900,
     isActive: false,
+    unavailableReason: null,
     createdOn: "2026-11-20T08:00:00.000Z",
     __v: 0,
+};
+
+// ECA-30: inactive products carry unavailableReason (models/Product.js). null = switched off with no reason (the
+// admin switch sends none, as archivedProduct above); "out_of_stock" / "discontinued" come from PATCH .../archive { reason }.
+export const outOfStockProduct = {
+    ...archivedProduct,
+    _id: "6650a1b2c3d4e5f6071829a1",
+    name: "Winter Reserve 30g",
+    unavailableReason: "out_of_stock",
+};
+export const discontinuedProduct = {
+    ...archivedProduct,
+    _id: "6650a1b2c3d4e5f6071829a2",
+    name: "Old Harvest 50g",
+    unavailableReason: "discontinued",
 };
 
 // GET /products/all (admin): every product, active or not, in the server's order.

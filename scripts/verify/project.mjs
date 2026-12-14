@@ -223,6 +223,7 @@ async function watchNetwork(state) {
     const responses = [];
     const requests = [];
     const wantBody = new Map();
+    const urlOf = new Map();
     let nextId = 0;
     const pending = new Map();
     ws.onmessage = (event) => {
@@ -236,6 +237,19 @@ async function watchNetwork(state) {
                 type: msg.params.type,
             });
         }
+        // A request the flow fails on purpose (CDP Fetch.failRequest) never gets a response. It is recorded
+        // as one with status 0, so a flow that uses net.requests.length as a position in net.responses
+        // (ECA-23 and later) stays aligned.
+        if (
+            msg.method === "Network.loadingFailed" &&
+            !msg.params.canceled &&
+            urlOf.has(msg.params.requestId)
+        ) {
+            const known = urlOf.get(msg.params.requestId);
+            responses.push({ url: known.url, status: 0, type: msg.params.type ?? known.type });
+        }
+        if (msg.method === "Network.requestWillBeSent")
+            urlOf.set(msg.params.requestId, { url: msg.params.request.url, type: msg.params.type });
         if (msg.method === "Network.responseReceived") {
             const entry = {
                 url: msg.params.response.url,
@@ -3694,7 +3708,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a line whose product does not exist, every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, the unknown product row is `Unavailable`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Unavailable` for the unknown line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; the unknown line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared. Checkout (ECA-25): POST /orders/checkout answers 403 for the admin, 404 `No Items to Checkout.` for a cart with no lines and 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 (0 orders) for the fresh shopper; the summary has a primary CHECK OUT between TOTAL and CLEAR CART; with the cart emptied behind the page CHECK OUT shows the server message and no ORDER PLACED; with A x2 and B x1 and the POST held (CDP Fetch) CHECK OUT, steppers, REMOVE and CLEAR CART are disabled, a second click and Enter send nothing, and after release there is exactly one POST (201), one PUT /cart/clear-cart (200), then GET /cart/get-cart; GET /orders/my-orders goes 0 -> 1 with the cart as clicked, the cart is empty and the badge gone; the same /cart route shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked, KEEP SHOPPING to /, Sakura panel and Surface card tokens, bowl beside the text at 1440 and above it at 390; back on /cart is the empty state; at 1440 light a shopper whose PUT clear-cart fails (CDP Fetch.failRequest) still sees ORDER PLACED, one POST, one PUT, a reload of the cart and no second POST after 3 s; shots cart-checkout, cart-order-placed and cart-order-placed-clear-failed.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a third whose product request is failed in the browser (CDP Fetch), every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, that row is `Couldn't load this item`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Couldn't load this item` for that line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; that line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared. Checkout (ECA-25): POST /orders/checkout answers 403 for the admin, 404 `No Items to Checkout.` for a cart with no lines and 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 (0 orders) for the fresh shopper; the summary has a primary CHECK OUT between TOTAL and CLEAR CART; with the cart emptied behind the page CHECK OUT shows the server message and no ORDER PLACED; with A x2 and B x1 and the POST held (CDP Fetch) CHECK OUT, steppers, REMOVE and CLEAR CART are disabled, a second click and Enter send nothing, and after release there is exactly one POST (201), one PUT /cart/clear-cart (200), then GET /cart/get-cart; GET /orders/my-orders goes 0 -> 1 with the cart as clicked, the cart is empty and the badge gone; the same /cart route shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked, KEEP SHOPPING to /, Sakura panel and Surface card tokens, bowl beside the text at 1440 and above it at 390; back on /cart is the empty state; at 1440 light a shopper whose PUT clear-cart fails (CDP Fetch.failRequest) still sees ORDER PLACED, one POST, one PUT, a reload of the cart and no second POST after 3 s; shots cart-checkout, cart-order-placed and cart-order-placed-clear-failed. Supply (ECA-30): the server refuses add-to-cart for a missing or archived product (400 `Product is not available`), 6 of a product (400 `Limited supply: max 5`), update-cart-quantity 6 (400 same) and checkout with an archived item (400 `Remove unavailable items to check out.`, no order); a cart row of a product archived with out_of_stock, discontinued or no reason shows `Out of stock`, `Discontinued` or `Not for sale right now`, CHECK OUT is disabled with the line above it and REMOVE releases it; a row whose product request fails shows `Couldn't load this item` with the same hold; steppers stop at 5 (cart rows) and at 5 minus the cart quantity (product page) with `Limited supply: max 5`; an archived product's page shows its tag, no ADD TO CART (shopper and guest); with the server changed behind the open page, ADD TO CART and CHECK OUT show the server text and keep quantity and rows, one request each; every new string equals DESIGN.md Copy; shots cart-unavailable-tags, cart-load-failed, cart-cap, product-cap and product-unavailable.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -3706,7 +3720,9 @@ const flows = {
             const mark = randomBytes(3).toString("hex");
             const PRICE = 19.99;
             const PRICE_B = 24.5;
-            const MISSING_ID = "6650a1b2c3d4e5f6071829ff";
+            const PRICE_C = 1;
+            // ECA-30: the row whose product request fails in the browser (the server now refuses unknown ids).
+            const LOAD_FAILED = "Couldn't load this item";
             const cents = (n) => Math.round(n * 100) / 100;
             const near = (a, b) => Math.abs(a - b) < 0.005;
             const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -3737,7 +3753,9 @@ const flows = {
                     `[...document.querySelectorAll("main button")].find((b) => b.textContent.trim().toLowerCase() === ${q(label)}).click()`,
                 );
             const clickLabel = (label) =>
-                page.run(`document.querySelector('main button[aria-label=${q(label)}]').click()`);
+                page.run(
+                    `document.querySelector(${q(`main button[aria-label=${q(label)}]`)}).click()`,
+                );
             const badge = () => text(".cm-nav .cm-cart-count");
             const qty = () => text(".cm-qty-value");
             const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -3778,7 +3796,11 @@ const flows = {
                 });
             let product;
             let productB;
+            let productC;
+            let productD;
             let pauser = null;
+            // Fails the browser's GET /products/<C> (CDP Fetch.failRequest) so C's cart row cannot load.
+            let failC = null;
 
             try {
                 const made = await adminCall("POST", "/products", {
@@ -3803,6 +3825,28 @@ const flows = {
                     check: "admin API: the second test product is created (201) at 24.5",
                     ok: madeB.status === 201 && productB.price === PRICE_B,
                     detail: `status ${madeB.status}`,
+                });
+                const madeC = await adminCall("POST", "/products", {
+                    name: `Verify Cart Tin C ${mark}`,
+                    description: `Verify cart C description ${mark}`,
+                    price: PRICE_C,
+                });
+                productC = await madeC.json();
+                checks.push({
+                    check: "admin API: the third test product (its row fails to load in the browser) is created (201) at 1",
+                    ok: madeC.status === 201 && productC.price === PRICE_C,
+                    detail: `status ${madeC.status}`,
+                });
+                const madeD = await adminCall("POST", "/products", {
+                    name: `Verify Cart Tin D ${mark}`,
+                    description: `Verify cart D description ${mark}`,
+                    price: 12.5,
+                });
+                productD = await madeD.json();
+                checks.push({
+                    check: "admin API: the fourth test product (made unavailable with a reason, ECA-30) is created (201) at 12.5",
+                    ok: madeD.status === 201 && productD.price === 12.5,
+                    detail: `status ${madeD.status}`,
                 });
 
                 for (const theme of ["light", "dark"]) {
@@ -4211,15 +4255,15 @@ const flows = {
                         quantity: 1,
                         subtotal: PRICE_B,
                     });
-                    const addMissing = await addLine({
-                        productId: MISSING_ID,
+                    const addC = await addLine({
+                        productId: productC._id,
                         quantity: 4,
-                        subtotal: 4,
+                        subtotal: 4 * PRICE_C,
                     });
                     check(
-                        "API: adding B x1 and a line for an unknown product id answer 201",
-                        addB.status === 201 && addMissing.status === 201,
-                        `B ${addB.status}, unknown ${addMissing.status}`,
+                        "API: adding B x1 and C x4 (a real product whose page request will fail) answer 201",
+                        addB.status === 201 && addC.status === 201,
+                        `B ${addB.status}, C ${addC.status}`,
                     );
                     const filledCart = (
                         await json(
@@ -4232,26 +4276,32 @@ const flows = {
                     for (const line of filledCart.cartItems) {
                         const res = await fetch(`${base}/products/${line.productId}`);
                         const body = res.status === 200 ? await res.json() : null;
+                        // C answers 200 here, but the browser's request for it is failed on purpose.
+                        const failing = line.productId === productC._id;
                         wanted.push({
-                            status: res.status,
-                            name: body ? body.name : "Unavailable",
-                            each: body ? `${usd.format(body.price)} each` : null,
+                            status: failing ? "browser request fails" : res.status,
+                            name: failing ? LOAD_FAILED : body.name,
+                            each: body && !failing ? `${usd.format(body.price)} each` : null,
                             quantity: String(line.quantity),
                             subtotal: usd.format(line.subtotal),
-                            price: body ? body.price : null,
+                            price: body && !failing ? body.price : null,
                             rawQuantity: line.quantity,
                             rawSubtotal: line.subtotal,
                         });
                     }
                     const totalQty = filledCart.cartItems.reduce((n, i) => n + i.quantity, 0);
                     check(
-                        "API: GET /cart/get-cart has 3 lines (A x3, B x1, unknown x4); the unknown product answers 404",
+                        "API: GET /cart/get-cart has 3 lines (A x3, B x1, C x4); the first two products answer 200 and C's request is the one failed in the browser",
                         filledCart.cartItems.length === 3 &&
-                            wanted.map((w) => w.status).join() === "200,200,404" &&
+                            wanted.map((w) => w.status).join() ===
+                                "200,200,browser request fails" &&
                             totalQty === 8,
                         JSON.stringify(wanted.map((w) => w.status)),
                     );
 
+                    // AC2 (ECA-30): C's GET /products/:id is failed at the network level from here until its row is removed.
+                    failC = await pausePatches(state, `${base}/products/${productC._id}`, "GET");
+                    failC.fail();
                     const cartMark = net.requests.length;
                     await open("/cart", ".cm-cart-row");
                     await page.until(
@@ -4319,7 +4369,7 @@ const flows = {
                         };
                     })()`);
                     check(
-                        "every row equals GET /cart/get-cart + GET /products/:id: name, `$x.xx each`, quantity, subtotal; the unknown product is `Unavailable` with no price line",
+                        "every row equals GET /cart/get-cart + GET /products/:id: name, `$x.xx each`, quantity, subtotal; the row whose product request fails is `Couldn't load this item` with no price line",
                         filled.rows.length === wanted.length &&
                             filled.rows.every(
                                 (row, i) =>
@@ -4343,7 +4393,7 @@ const flows = {
                     check(
                         "browser: exactly one GET /products/:id per product in the cart",
                         JSON.stringify(productCalls) ===
-                            JSON.stringify([product._id, productB._id, MISSING_ID].sort()),
+                            JSON.stringify([product._id, productB._id, productC._id].sort()),
                         JSON.stringify(productCalls),
                     );
                     check(
@@ -4572,7 +4622,7 @@ const flows = {
                     screenshots.push(await shot(`cart-total-${theme}-${width}`, { full: true }));
 
                     // ---- ECA-20: change the quantity of a line ----
-                    // The cart is A x3, B x1, unknown x4. B is the line we change; A and the unknown
+                    // The cart is A x3, B x1, C x4. B is the line we change; A and C
                     // line must stay exactly as the server has them.
                     const patchUrl = `${base}/cart/update-cart-quantity`;
                     const patchLine = (body, token = shopperAuth.token) =>
@@ -4797,7 +4847,7 @@ const flows = {
                         }),
                     );
                     check(
-                        "the other lines (A x3, unknown x4) show what the server has, unchanged by the click",
+                        "the other lines (A x3, C x4) show what the server has, unchanged by the click",
                         afterPlus.rows.every((row, i) => {
                             const line = cartPlus.cartItems[i];
                             if (row.name === productB.name) return true;
@@ -5019,7 +5069,7 @@ const flows = {
                     pauser = null;
                     // ---- ECA-23: REMOVE takes one line out of the cart ----
                     // The ECA-20 error step removed B through the API, so B goes back first. The cart is
-                    // then A x3, the unknown line x4 and B x1. Order of the removals: the unknown line,
+                    // then A x3, C x4 and B x1. Order of the removals: C (its row cannot load),
                     // B, then A (the last one).
                     const removeUrlOf = (id) => `${base}/cart/${id}/remove-from-cart`;
                     const removeCallsSince = (from) =>
@@ -5088,7 +5138,7 @@ const flows = {
                     });
                     const cartR0 = await currentCart();
                     check(
-                        "ECA-23 API: B is added back (201); the cart now has 3 lines: A x3, the unknown line x4, B x1, and the refused calls changed nothing",
+                        "ECA-23 API: B is added back (201); the cart now has 3 lines: A x3, C x4, B x1, and the refused calls changed nothing",
                         readded.status === 201 &&
                             cartR0.cartItems.length === 3 &&
                             sumOf(cartR0, "quantity") === 8,
@@ -5158,7 +5208,7 @@ const flows = {
                         })()`);
                     const clickRemove = (name) =>
                         page.run(
-                            `document.querySelector('main button[aria-label=${q(`Remove ${name}`)}]').click()`,
+                            `document.querySelector(${q(`main button[aria-label=${q(`Remove ${name}`)}]`)}).click()`,
                         );
                     await open("/cart", ".cm-cart-row");
                     await page.until(
@@ -5177,7 +5227,7 @@ const flows = {
                             : rm.t >= row.qtyRect.b - 1 && Math.abs(rm.l - row.qtyRect.l) <= 8;
                     };
                     check(
-                        "ECA-23: every row has a REMOVE button (type button, text Remove, aria-label `Remove <name>`; `Remove Unavailable` for the unknown line)",
+                        "ECA-23: every row has a REMOVE button (type button, text Remove, aria-label `Remove <name>`; `Remove Couldn't load this item` for C)",
                         cartRows.length === 3 &&
                             cartRows.every(
                                 (row) =>
@@ -5186,7 +5236,7 @@ const flows = {
                                     row.remove.text === "Remove" &&
                                     row.remove.label === `Remove ${row.name}`,
                             ) &&
-                            cartRows.some((row) => row.remove.label === "Remove Unavailable"),
+                            cartRows.some((row) => row.remove.label === `Remove ${LOAD_FAILED}`),
                         JSON.stringify(cartRows.map((row) => row.remove.label)),
                     );
                     check(
@@ -5221,7 +5271,7 @@ const flows = {
                     );
                     screenshots.push(await shot(`cart-remove-${theme}-${width}`, { full: true }));
 
-                    // -- 1: the unknown line (Unavailable), with the PATCH held --
+                    // -- 1: C (its row says Couldn't load this item), with the PATCH held --
                     const sumBefore1 = dollars(r0.summary[3]);
                     const cartBefore1 = await currentCart();
                     const removePauser = await pausePatches(
@@ -5236,12 +5286,12 @@ const flows = {
                     try {
                         mark1 = net.requests.length;
                         removePauser.hold();
-                        await clickRemove("Unavailable");
+                        await clickRemove(LOAD_FAILED);
                         await removePauser.paused();
                         r1 = await rview();
                         // A second click and a click on another REMOVE while the PATCH is held.
                         await page.run(
-                            `document.querySelector('main button[aria-label="Remove Unavailable"]').click()`,
+                            `document.querySelector(${q(`main button[aria-label=${q(`Remove ${LOAD_FAILED}`)}]`)}).click()`,
                         );
                         await clickRemove(productB.name);
                         await sleep(400);
@@ -5277,17 +5327,19 @@ const flows = {
                         removePauser.close();
                     }
                     after1 = await rview();
+                    failC.close();
+                    failC = null;
                     got1 = await answerOf(mark1);
                     cart1 = await currentCart();
                     const sentRemove1 = removeCallsSince(mark1);
                     const remaining1 = cart1.cartItems.reduce((n, i) => n + i.subtotal, 0);
                     check(
-                        "ECA-23 AC1: the unknown line is gone from the page and from GET /cart/get-cart; exactly one PATCH /cart/<id>/remove-from-cart, answered 200 `Item removed from cart successfully`",
-                        after1.rows.every((row) => row.name !== "Unavailable") &&
-                            !cart1.cartItems.some((i) => i.productId === MISSING_ID) &&
-                            cartBefore1.cartItems.some((i) => i.productId === MISSING_ID) &&
+                        "ECA-23 AC1: the C line is gone from the page and from GET /cart/get-cart; exactly one PATCH /cart/<id>/remove-from-cart, answered 200 `Item removed from cart successfully`",
+                        after1.rows.every((row) => row.name !== LOAD_FAILED) &&
+                            !cart1.cartItems.some((i) => i.productId === productC._id) &&
+                            cartBefore1.cartItems.some((i) => i.productId === productC._id) &&
                             sentRemove1.length === 1 &&
-                            sentRemove1[0].url === removeUrlOf(MISSING_ID) &&
+                            sentRemove1[0].url === removeUrlOf(productC._id) &&
                             got1?.status === 200 &&
                             got1.body.message === "Item removed from cart successfully",
                         JSON.stringify({
@@ -5312,7 +5364,7 @@ const flows = {
                                 toCents(sumBefore1) -
                                     toCents(
                                         cartBefore1.cartItems.find(
-                                            (i) => i.productId === MISSING_ID,
+                                            (i) => i.productId === productC._id,
                                         ).subtotal,
                                     ) &&
                             after1.summary[1] === String(sumOf(cart1, "quantity")) &&
@@ -5327,7 +5379,7 @@ const flows = {
                         }),
                     );
                     check(
-                        "ECA-23: an Unavailable row shows no banner; the focus moved to the page heading; REMOVE and the steppers are enabled again",
+                        "ECA-23: a row that could not load shows no banner; the focus moved to the page heading; REMOVE and the steppers are enabled again",
                         after1.banner === null &&
                             String(after1.active).includes("cm-cart-title") &&
                             after1.rows.every((row) => !row.remove.disabled && row.stepOn),
@@ -6400,6 +6452,568 @@ const flows = {
                         }
                     }
 
+                    {
+                        // ---- ECA-30: unavailable items and max 5 per product ----
+                        // Its own shopper. D is the product made unavailable (archived with a reason), C is the
+                        // product whose request is failed in the browser, B is the active one.
+                        const designCopy = readFileSync(join(root, "DESIGN.md"), "utf8");
+                        const COPY = {
+                            outOfStock: "Out of stock",
+                            discontinued: "Discontinued",
+                            notForSale: "Not for sale right now",
+                            blocked: "Remove unavailable items to check out.",
+                            limit: "Limited supply: max 5",
+                            loadFailed: LOAD_FAILED,
+                        };
+                        const seen = new Set();
+                        const note = (...values) => values.forEach((v) => v && seen.add(v));
+                        const who = {
+                            email: `verify-cart-${mark}-${theme}-supply@example.com`,
+                            password: randomBytes(9).toString("hex"),
+                        };
+                        const registered = await fetch(`${base}/users/register`, {
+                            method: "POST",
+                            headers: JSON_HEADERS,
+                            body: JSON.stringify({
+                                firstName: "Verify",
+                                lastName: "Supply",
+                                email: who.email,
+                                mobileNo: `09${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`,
+                                password: who.password,
+                            }),
+                        });
+                        const authS = await loginToken(who);
+                        const call = async (token, method, path, body) => {
+                            const res = await fetch(`${base}${path}`, {
+                                method,
+                                headers: token ? as(token) : JSON_HEADERS,
+                                body: body === undefined ? undefined : JSON.stringify(body),
+                            });
+                            let data = null;
+                            try {
+                                data = await res.json();
+                            } catch {
+                                // no body
+                            }
+                            return {
+                                status: res.status,
+                                body: data,
+                                message: data?.message ?? data?.error ?? null,
+                            };
+                        };
+                        const addOf = (p, quantity) =>
+                            call(authS.token, "POST", "/cart/add-to-cart", {
+                                productId: p._id,
+                                quantity,
+                                subtotal: cents(quantity * p.price),
+                            });
+                        const setQty = (p, newQuantity) =>
+                            call(authS.token, "PATCH", "/cart/update-cart-quantity", {
+                                productId: p._id,
+                                newQuantity,
+                            });
+                        const archive = (p, reason) =>
+                            call(
+                                adminAuth.token,
+                                "PATCH",
+                                `/products/${p._id}/archive`,
+                                reason ? { reason } : undefined,
+                            );
+                        const activate = (p) =>
+                            call(adminAuth.token, "PATCH", `/products/${p._id}/activate`);
+                        const cartS = () => call(authS.token, "GET", "/cart/get-cart");
+                        const orderCount = async () => {
+                            const got = await call(authS.token, "GET", "/orders/my-orders");
+                            return got.status === 200 ? got.body.orders.length : 0;
+                        };
+                        const lineOf = (res, p) =>
+                            res.body?.cart?.cartItems?.find((i) => i.productId === p._id);
+                        const sentSince = (from, method, url) =>
+                            net.requests
+                                .slice(from)
+                                .filter((r) => r.method === method && r.url === url);
+                        const statusSince = (from, url) =>
+                            net.responses
+                                .slice(from)
+                                .filter((r) => r.type !== "Preflight" && r.url === url)
+                                .map((r) => r.status);
+                        const removeSel = (name) =>
+                            `main button[aria-label=${q(`Remove ${name}`)}]`;
+                        const clickRemove30 = (name) =>
+                            page.run(`document.querySelector(${q(removeSel(name))}).click()`);
+                        const cartView = () =>
+                            page.run(`(() => {
+                                const r = (el) => { const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), t: Math.round(b.top), b: Math.round(b.bottom) }; };
+                                const rows = [...document.querySelectorAll(".cm-cart-row")].map((row) => {
+                                    const tag = row.querySelector(".cm-tag");
+                                    const plus = row.querySelector('.cm-qty-btn[aria-label^="Increase"]');
+                                    const rm = row.querySelector(".cm-cart-remove");
+                                    return {
+                                        name: row.querySelector(".cm-cart-name").textContent.trim(),
+                                        tag: tag ? tag.textContent.trim() : null,
+                                        tagColor: tag ? getComputedStyle(tag).color : null,
+                                        tagBg: tag ? getComputedStyle(tag).backgroundColor : null,
+                                        tagBorder: tag ? getComputedStyle(tag).borderTopColor : null,
+                                        qty: row.querySelector(".cm-qty-value").textContent.trim(),
+                                        limit: row.querySelector(".cm-limit")?.textContent.trim() ?? null,
+                                        each: row.querySelector(".cm-cart-each")?.textContent.trim() ?? null,
+                                        plusOff: plus.disabled,
+                                        plus: r(plus),
+                                        removeOff: rm.disabled,
+                                        remove: r(rm),
+                                    };
+                                });
+                                const btn = document.querySelector(".cm-cart-checkout");
+                                const line = document.querySelector(".cm-cart-blocked");
+                                return {
+                                    rows,
+                                    checkout: btn ? { off: btn.disabled, box: r(btn) } : null,
+                                    line: line ? { text: line.textContent.trim(), role: line.getAttribute("role"), above: r(line).b <= r(btn).t } : null,
+                                    alerts: [...document.querySelectorAll('main [role="alert"]')].map((el) => el.textContent.trim()),
+                                    placed: !!document.querySelector(".cm-order-placed"),
+                                    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                                };
+                            })()`);
+                        const openCart = async (rows) => {
+                            await open("/cart", ".cm-cart-row");
+                            await page.until(
+                                `document.querySelectorAll(".cm-cart-row").length === ${rows} && [...document.querySelectorAll(".cm-cart-name")].every((el) => el.textContent.trim())`,
+                                `${rows} cart rows with names`,
+                                10000,
+                            );
+                            await sleep(200);
+                        };
+                        const productView = () =>
+                            page.run(`(() => {
+                                const r = (el) => { const b = el.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height) }; };
+                                const plus = document.querySelector('.cm-add .cm-qty-btn[aria-label^="Increase"]');
+                                const minus = document.querySelector('.cm-add .cm-qty-btn[aria-label^="Decrease"]');
+                                const add = [...document.querySelectorAll(".cm-add button")].find((b) => b.textContent.trim().toLowerCase() === "add to cart");
+                                const tag = document.querySelector(".cm-product-info .cm-tag");
+                                return {
+                                    qty: document.querySelector(".cm-qty-value")?.textContent.trim() ?? null,
+                                    plusOff: plus ? plus.disabled : null,
+                                    plus: plus ? r(plus) : null,
+                                    minusOff: minus ? minus.disabled : null,
+                                    addOff: add ? add.disabled : null,
+                                    limit: document.querySelector(".cm-add .cm-limit")?.textContent.trim() ?? null,
+                                    error: document.querySelector(".cm-add .cm-error")?.textContent.trim() ?? null,
+                                    banner: !!document.querySelector(".cm-added"),
+                                    tag: tag ? tag.textContent.trim() : null,
+                                    hasAdd: !!document.querySelector(".cm-add"),
+                                    buttons: document.querySelectorAll("main button").length,
+                                    logIn: !!document.querySelector(".cm-guest-block"),
+                                    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                                };
+                            })()`);
+                        const badgeIs = (n) =>
+                            page.until(
+                                `document.querySelector(".cm-nav .cm-cart-count")?.textContent.trim() === ${q(String(n))}`,
+                                `the badge to show ${n}`,
+                                8000,
+                            );
+                        const MISSING = "6650a1b2c3d4e5f6071829ff";
+
+                        // -- 1: what the server refuses (API) --
+                        await activate(productD);
+                        const missing = await call(authS.token, "POST", "/cart/add-to-cart", {
+                            productId: MISSING,
+                            quantity: 1,
+                            subtotal: 1,
+                        });
+                        await archive(productD, "out_of_stock");
+                        const archivedAdd = await addOf(productD, 1);
+                        const sixAdd = await addOf(productB, 6);
+                        const noCart = await cartS();
+                        check(
+                            "ECA-30 API: add-to-cart answers 400 `Product is not available` for a missing product and for an archived one, and 400 `Limited supply: max 5` for 6 of an active one; none created a cart (GET /cart/get-cart 404)",
+                            registered.status === 201 &&
+                                missing.status === 400 &&
+                                missing.message === "Product is not available" &&
+                                archivedAdd.status === 400 &&
+                                archivedAdd.message === "Product is not available" &&
+                                sixAdd.status === 400 &&
+                                sixAdd.message === COPY.limit &&
+                                noCart.status === 404,
+                            JSON.stringify(
+                                [missing, archivedAdd, sixAdd].map((x) => [x.status, x.message]),
+                            ),
+                        );
+                        await activate(productD);
+                        const addD = await addOf(productD, 1);
+                        const addB2 = await addOf(productB, 2);
+                        const over = await setQty(productB, 6);
+                        const afterOver = await cartS();
+                        check(
+                            "ECA-30 API: B x2 and D x1 are added (201); update-cart-quantity to 6 answers 400 `Limited supply: max 5` and B stays at 2",
+                            addD.status === 201 &&
+                                addB2.status === 201 &&
+                                over.status === 400 &&
+                                over.message === COPY.limit &&
+                                lineOf(afterOver, productB)?.quantity === 2,
+                            JSON.stringify({
+                                over: [over.status, over.message],
+                                b: lineOf(afterOver, productB)?.quantity,
+                            }),
+                        );
+                        await archive(productD, "out_of_stock");
+                        const ordersBefore = await orderCount();
+                        const refusedOrder = await call(authS.token, "POST", "/orders/checkout");
+                        const afterRefused = await cartS();
+                        check(
+                            "ECA-30 API: checkout with an archived item answers 400 `Remove unavailable items to check out.`, creates no order (GET /orders/my-orders count unchanged) and keeps the cart",
+                            refusedOrder.status === 400 &&
+                                refusedOrder.message === COPY.blocked &&
+                                (await orderCount()) === ordersBefore &&
+                                afterRefused.body?.cart?.cartItems?.length === 2,
+                            JSON.stringify({
+                                status: refusedOrder.status,
+                                message: refusedOrder.message,
+                                orders: ordersBefore,
+                            }),
+                        );
+
+                        // -- 2: AC1, an archived product in the cart: the tag and the held CHECK OUT --
+                        await page.run(`localStorage.setItem("token", ${q(authS.token)})`);
+                        for (const [reason, label] of [
+                            ["out_of_stock", COPY.outOfStock],
+                            ["discontinued", COPY.discontinued],
+                            [null, COPY.notForSale],
+                        ]) {
+                            await archive(productD, reason);
+                            const served = await (
+                                await fetch(`${base}/products/${productD._id}`)
+                            ).json();
+                            await openCart(2);
+                            const v = await cartView();
+                            const rowD = v.rows.find((row) => row.name === productD.name);
+                            const rowB = v.rows.find((row) => row.name === productB.name);
+                            note(rowD?.tag, v.line?.text);
+                            check(
+                                `ECA-30 AC1: GET /products/:id says isActive false, unavailableReason ${reason}; the cart row shows the tag \`${label}\`, the active row has none, CHECK OUT is disabled and \`${COPY.blocked}\` sits above it`,
+                                served.isActive === false &&
+                                    served.unavailableReason === reason &&
+                                    rowD?.tag === label &&
+                                    rowB?.tag === null &&
+                                    v.checkout?.off === true &&
+                                    v.line?.text === COPY.blocked &&
+                                    v.line.role === "status" &&
+                                    v.line.above,
+                                JSON.stringify({
+                                    served: [served.isActive, served.unavailableReason],
+                                    tag: rowD?.tag,
+                                    checkout: v.checkout,
+                                    line: v.line,
+                                }),
+                            );
+                            if (reason === "out_of_stock") {
+                                check(
+                                    "ECA-30 layout: the tag is the Text token on the Surface token, 44px+ hit areas on CHECK OUT, REMOVE and the stepper, no sideways scroll",
+                                    rowD.tagColor === rgb(TOKENS[theme].text) &&
+                                        rowD.tagBg === rgb(TOKENS[theme].surface) &&
+                                        rowD.tagBorder === rgb(TOKENS[theme].text) &&
+                                        v.checkout.box.h >= 44 &&
+                                        v.rows.every(
+                                            (row) =>
+                                                row.remove.h >= 44 &&
+                                                row.remove.w >= 44 &&
+                                                row.plus.h >= 44 &&
+                                                row.plus.w >= 44,
+                                        ) &&
+                                        v.overflow <= 0,
+                                    JSON.stringify({
+                                        color: rowD.tagColor,
+                                        bg: rowD.tagBg,
+                                        border: rowD.tagBorder,
+                                        overflow: v.overflow,
+                                    }),
+                                );
+                                screenshots.push(
+                                    await shot(`cart-unavailable-tags-${theme}-${width}`, {
+                                        full: true,
+                                    }),
+                                );
+                            }
+                        }
+                        const markRm = net.requests.length;
+                        await clickRemove30(productD.name);
+                        await page.until(
+                            `document.querySelectorAll(".cm-cart-row").length === 1 && !document.querySelector(".cm-cart-blocked")`,
+                            "the archived row to go",
+                            10000,
+                        );
+                        const afterRm = await cartView();
+                        check(
+                            "ECA-30 AC1: REMOVE works on the archived row (one PATCH remove-from-cart), the row goes and CHECK OUT is enabled again",
+                            sentSince(
+                                markRm,
+                                "PATCH",
+                                `${base}/cart/${productD._id}/remove-from-cart`,
+                            ).length === 1 &&
+                                afterRm.rows.length === 1 &&
+                                afterRm.checkout?.off === false &&
+                                afterRm.line === null,
+                            JSON.stringify({
+                                rows: afterRm.rows.length,
+                                checkout: afterRm.checkout,
+                            }),
+                        );
+
+                        // -- 3: AC2, a product whose request fails --
+                        const addC30 = await addOf(productC, 1);
+                        const failS = await pausePatches(
+                            state,
+                            `${base}/products/${productC._id}`,
+                            "GET",
+                        );
+                        failS.fail();
+                        try {
+                            const markC = net.requests.length;
+                            await openCart(2);
+                            const v = await cartView();
+                            const rowC = v.rows.find((row) => row.name === COPY.loadFailed);
+                            note(rowC?.name, v.line?.text);
+                            check(
+                                `ECA-30 AC2: with GET /products/<C> failed in the browser the row reads \`${COPY.loadFailed}\` (no price line, no tag, one request), CHECK OUT is disabled with the line above it`,
+                                addC30.status === 201 &&
+                                    !!rowC &&
+                                    rowC.each === null &&
+                                    rowC.tag === null &&
+                                    sentSince(markC, "GET", `${base}/products/${productC._id}`)
+                                        .length === 1 &&
+                                    v.checkout?.off === true &&
+                                    v.line?.text === COPY.blocked,
+                                JSON.stringify({
+                                    rows: v.rows.map((row) => row.name),
+                                    checkout: v.checkout,
+                                }),
+                            );
+                            screenshots.push(
+                                await shot(`cart-load-failed-${theme}-${width}`, { full: true }),
+                            );
+                            await clickRemove30(COPY.loadFailed);
+                            await page.until(
+                                `document.querySelectorAll(".cm-cart-row").length === 1 && !document.querySelector(".cm-cart-blocked")`,
+                                "the row that could not load to go",
+                                10000,
+                            );
+                            const afterC = await cartView();
+                            check(
+                                "ECA-30 AC2: REMOVE works on that row and CHECK OUT is enabled again",
+                                afterC.rows.length === 1 &&
+                                    afterC.checkout?.off === false &&
+                                    afterC.line === null,
+                                JSON.stringify(afterC.checkout),
+                            );
+                        } finally {
+                            failS.close();
+                        }
+
+                        // -- 4: AC3/AC4, the cap of 5 --
+                        await open(`/products/${productB._id}`, ".cm-add");
+                        await badgeIs(2);
+                        const p0 = await productView();
+                        await page.run(
+                            `document.querySelector('main button[aria-label="Increase quantity"]').click()`,
+                        );
+                        await page.run(
+                            `document.querySelector('main button[aria-label="Increase quantity"]').click()`,
+                        );
+                        await page.until(
+                            `document.querySelector(".cm-qty-value")?.textContent.trim() === "3"`,
+                            "the stepper to show 3",
+                            4000,
+                        );
+                        const markCap = net.requests.length;
+                        await page.run(
+                            `document.querySelector('main button[aria-label="Increase quantity"]').click()`,
+                        );
+                        await sleep(300);
+                        const p3 = await productView();
+                        note(p3.limit);
+                        check(
+                            "ECA-30 AC4: with 2 in the cart the product page stepper allows 3 more (shows 3), then + is disabled and `Limited supply: max 5` shows; a further click changes nothing and sends nothing",
+                            p0.qty === "1" &&
+                                p0.plusOff === false &&
+                                p0.limit === null &&
+                                p3.qty === "3" &&
+                                p3.plusOff === true &&
+                                p3.limit === COPY.limit &&
+                                p3.plus.h >= 44 &&
+                                net.requests.slice(markCap).filter((r) => r.type !== "Preflight")
+                                    .length === 0,
+                            JSON.stringify({ p0, p3 }),
+                        );
+                        const to5 = await setQty(productB, 5);
+                        await open(`/products/${productB._id}`, ".cm-add");
+                        await badgeIs(5);
+                        const markNone = net.requests.length;
+                        await page.run(
+                            `[...document.querySelectorAll(".cm-add button")].find((b) => b.textContent.trim().toLowerCase() === "add to cart").click()`,
+                        );
+                        await sleep(300);
+                        const p5 = await productView();
+                        note(p5.limit);
+                        check(
+                            "ECA-30 AC3/AC4: with 5 in the cart + , - and ADD TO CART are disabled, `Limited supply: max 5` shows and a click sends no POST",
+                            to5.status === 200 &&
+                                p5.plusOff === true &&
+                                p5.minusOff === true &&
+                                p5.addOff === true &&
+                                p5.limit === COPY.limit &&
+                                p5.banner === false &&
+                                p5.overflow <= 0 &&
+                                sentSince(markNone, "POST", `${base}/cart/add-to-cart`).length ===
+                                    0,
+                            JSON.stringify(p5),
+                        );
+                        screenshots.push(
+                            await shot(`product-cap-${theme}-${width}`, { full: true }),
+                        );
+                        await openCart(1);
+                        const markRow = net.requests.length;
+                        await page.run(
+                            `document.querySelector('.cm-cart-row .cm-qty-btn[aria-label^="Increase"]').click()`,
+                        );
+                        await sleep(300);
+                        const c5 = await cartView();
+                        note(c5.rows[0]?.limit);
+                        check(
+                            "ECA-30 AC3/AC4: the cart row at 5 has + disabled and `Limited supply: max 5` under the stepper; a click sends no PATCH and the quantity stays 5",
+                            c5.rows[0].qty === "5" &&
+                                c5.rows[0].plusOff === true &&
+                                c5.rows[0].limit === COPY.limit &&
+                                c5.overflow <= 0 &&
+                                sentSince(markRow, "PATCH", `${base}/cart/update-cart-quantity`)
+                                    .length === 0,
+                            JSON.stringify(c5.rows[0]),
+                        );
+                        screenshots.push(await shot(`cart-cap-${theme}-${width}`, { full: true }));
+
+                        // -- 5: AC5, the page of an archived product --
+                        await archive(productD, "discontinued");
+                        await open(`/products/${productD._id}`, ".cm-product-title");
+                        const shopperView = await productView();
+                        screenshots.push(
+                            await shot(`product-unavailable-${theme}-${width}`, { full: true }),
+                        );
+                        await page.run(`localStorage.removeItem("token")`);
+                        await open(`/products/${productD._id}`, ".cm-product-title");
+                        const guestView = await productView();
+                        note(shopperView.tag, guestView.tag);
+                        check(
+                            "ECA-30 AC5: an archived product's page shows its tag (`Discontinued`) instead of ADD TO CART for a shopper, and instead of the Log in block for a guest",
+                            shopperView.tag === COPY.discontinued &&
+                                shopperView.hasAdd === false &&
+                                shopperView.buttons === 0 &&
+                                guestView.tag === COPY.discontinued &&
+                                guestView.hasAdd === false &&
+                                guestView.logIn === false,
+                            JSON.stringify({ shopperView, guestView }),
+                        );
+
+                        // -- 6: AC6, the server changes behind an open page --
+                        await page.run(`localStorage.setItem("token", ${q(authS.token)})`);
+                        await setQty(productB, 1);
+                        await open(`/products/${productB._id}`, ".cm-add");
+                        await badgeIs(1);
+                        await page.run(
+                            `document.querySelector('main button[aria-label="Increase quantity"]').click()`,
+                        );
+                        await page.until(
+                            `document.querySelector(".cm-qty-value")?.textContent.trim() === "2"`,
+                            "the stepper to show 2",
+                            4000,
+                        );
+                        await setQty(productB, 4);
+                        const markAdd = net.requests.length;
+                        const markAddR = net.responses.length;
+                        await page.run(
+                            `[...document.querySelectorAll(".cm-add button")].find((b) => b.textContent.trim().toLowerCase() === "add to cart").click()`,
+                        );
+                        await page.until(
+                            `!!document.querySelector(".cm-add .cm-error")`,
+                            "the server message under the stepper",
+                            8000,
+                        );
+                        const refusedAdd = await productView();
+                        const afterAdd = await cartS();
+                        note(refusedAdd.error);
+                        check(
+                            "ECA-30 AC6: with the cart changed behind the page (B now 4) ADD TO CART x2 shows the server text, no banner, keeps the stepper at 2 and the cart at 4; one POST, answered 400",
+                            refusedAdd.error === COPY.limit &&
+                                refusedAdd.banner === false &&
+                                refusedAdd.qty === "2" &&
+                                lineOf(afterAdd, productB)?.quantity === 4 &&
+                                sentSince(markAdd, "POST", `${base}/cart/add-to-cart`).length ===
+                                    1 &&
+                                statusSince(markAddR, `${base}/cart/add-to-cart`).join() === "400",
+                            JSON.stringify({
+                                error: refusedAdd.error,
+                                qty: refusedAdd.qty,
+                                b: lineOf(afterAdd, productB)?.quantity,
+                            }),
+                        );
+                        await setQty(productB, 2);
+                        await activate(productD);
+                        await addOf(productD, 1);
+                        await openCart(2);
+                        const before6 = await cartView();
+                        await archive(productD, "discontinued");
+                        const ordersBefore6 = await orderCount();
+                        const markCo = net.requests.length;
+                        const markCoR = net.responses.length;
+                        await page.run(`document.querySelector(".cm-cart-checkout").click()`);
+                        await page.until(
+                            `!!document.querySelector('main [role="alert"]') && !!document.querySelector(".cm-cart-row .cm-tag")`,
+                            "the server message and the tag after the refused checkout",
+                            10000,
+                        );
+                        await sleep(300);
+                        const after6 = await cartView();
+                        const afterCo = await cartS();
+                        note(
+                            ...after6.alerts,
+                            after6.line?.text,
+                            after6.rows.find((row) => row.tag)?.tag,
+                        );
+                        check(
+                            "ECA-30 AC6: the product was archived behind the open cart; CHECK OUT shows the server text, keeps both rows, no ORDER PLACED, no order is created; one POST answered 400; the page then asks again and tags the row, CHECK OUT stays held",
+                            before6.checkout?.off === false &&
+                                before6.rows.every((row) => row.tag === null) &&
+                                after6.alerts.includes(COPY.blocked) &&
+                                after6.rows.length === 2 &&
+                                after6.placed === false &&
+                                (await orderCount()) === ordersBefore6 &&
+                                afterCo.body?.cart?.cartItems?.length === 2 &&
+                                sentSince(markCo, "POST", `${base}/orders/checkout`).length === 1 &&
+                                statusSince(markCoR, `${base}/orders/checkout`).join() === "400" &&
+                                after6.rows.some((row) => row.tag === COPY.discontinued) &&
+                                after6.checkout?.off === true &&
+                                after6.line?.text === COPY.blocked,
+                            JSON.stringify({
+                                alerts: after6.alerts,
+                                rows: after6.rows.map((row) => [row.name, row.tag]),
+                                checkout: after6.checkout,
+                            }),
+                        );
+
+                        // -- 7: AC7, the copy --
+                        check(
+                            "ECA-30 AC7: each of the six new strings was read from the screen and is in DESIGN.md Copy, spelled the same",
+                            Object.values(COPY).every(
+                                (s) => seen.has(s) && designCopy.includes(`"${s}"`),
+                            ),
+                            JSON.stringify(
+                                Object.values(COPY).map((s) => [
+                                    s,
+                                    seen.has(s),
+                                    designCopy.includes(`"${s}"`),
+                                ]),
+                            ),
+                        );
+                    }
+
                     check(
                         "no console errors",
                         page.consoleErrors.length === errorsBefore,
@@ -6414,6 +7028,9 @@ const flows = {
                 // Cleanup: the test product leaves the shop (archived). Test users and carts stay in the private DB.
                 if (product?._id) await adminCall("PATCH", `/products/${product._id}/archive`);
                 if (productB?._id) await adminCall("PATCH", `/products/${productB._id}/archive`);
+                if (productC?._id) await adminCall("PATCH", `/products/${productC._id}/archive`);
+                if (productD?._id) await adminCall("PATCH", `/products/${productD._id}/archive`);
+                failC?.close();
                 pauser?.close();
                 net.close();
                 await page.run(`localStorage.clear()`).catch(() => {});

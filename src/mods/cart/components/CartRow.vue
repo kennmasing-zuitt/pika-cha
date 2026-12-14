@@ -1,6 +1,8 @@
 <script setup>
     import { computed, nextTick, useTemplateRef, watch } from "vue";
+    import StatusTag from "../../../components/StatusTag.vue";
     import { formatPrice } from "../../../lib/money.js";
+    import { LOAD_FAILED_COPY, MAX_PER_PRODUCT, unavailableTag } from "../../../lib/supply.js";
     import TinImage from "../../catalog/components/TinImage.vue";
     import QuantityStepper from "./QuantityStepper.vue";
 
@@ -15,10 +17,11 @@
     });
     const emit = defineEmits(["change", "remove"]);
 
-    // TODO(ECA-19): Kenneth confirms the copy "Unavailable".
     const name = computed(() =>
-        props.product === null ? "Unavailable" : (props.product?.name ?? ""),
+        props.product === null ? LOAD_FAILED_COPY : (props.product?.name ?? ""),
     );
+    // "Out of stock" / "Discontinued" / "Not for sale right now" for an inactive product, else "".
+    const tag = computed(() => unavailableTag(props.product));
 
     const stepper = useTemplateRef("stepper");
     // Set when one of this row's buttons was clicked; the answer gives the focus back to it.
@@ -47,6 +50,7 @@
         <span class="cm-product-well cm-cart-well"><TinImage :name="name" /></span>
         <div class="cm-cart-info">
             <h2 class="h-anton cm-cart-name">{{ name }}</h2>
+            <StatusTag v-if="tag" :text="tag" />
             <p v-if="product" class="cm-cart-each">{{ formatPrice(product.price) }} each</p>
         </div>
         <QuantityStepper
@@ -55,6 +59,7 @@
             hide-label
             :name="name"
             :model-value="item.quantity"
+            :max="MAX_PER_PRODUCT"
             :disabled="busy"
             @update:model-value="change"
         />

@@ -36,6 +36,12 @@ export const useCartStore = defineStore("cart", () => {
         (cart.value?.cartItems ?? []).reduce((sum, item) => sum + Number(item.quantity || 0), 0),
     );
 
+    // Quantity of one product already in the cart (0 when it is not there).
+    function quantityOf(productId) {
+        const line = (cart.value?.cartItems ?? []).find((item) => item.productId === productId);
+        return Number(line?.quantity || 0);
+    }
+
     function clear() {
         cart.value = null;
         loaded.value = false;
@@ -151,7 +157,8 @@ export const useCartStore = defineStore("cart", () => {
     // Checkout: one transaction, owned here so no remount can start a second one. The POST is sent once.
     // After a 201 the order exists: the cart is cleared once (a failing clear is swallowed, the order is
     // still placed) and reloaded, and checkout is never sent again. Returns { ok: true, order } where order
-    // is the cart as it was when CHECK OUT was clicked, or { ok: false } with checkoutError set. A 404 means
+    // is the cart as it was when CHECK OUT was clicked, or { ok: false, status } with checkoutError set
+    // (status: the HTTP status of the refusal, e.g. 400 when an item is no longer for sale). A 404 means
     // the server has nothing to check out: the cart is reloaded to match. Other errors keep the old cart.
     async function checkout() {
         const lines = cart.value?.cartItems ?? [];
@@ -170,7 +177,7 @@ export const useCartStore = defineStore("cart", () => {
             } catch (err) {
                 checkoutError.value = messageOf(err);
                 if (err?.response?.status === 404) await load();
-                return { ok: false };
+                return { ok: false, status: err?.response?.status };
             }
             try {
                 const body = await clearCartRequest();
@@ -199,6 +206,7 @@ export const useCartStore = defineStore("cart", () => {
     return {
         cart,
         count,
+        quantityOf,
         loaded,
         loading,
         error,

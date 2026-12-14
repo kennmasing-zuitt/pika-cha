@@ -206,3 +206,33 @@ export const cartNotFoundOnClear404 = { message: "Cart not found." };
 // cartNotFoundOnClear404 above, same text.
 export const checkedOut201 = { message: "Ordered Successfully" };
 export const noItemsToCheckout404 = { message: "No Items to Checkout." };
+
+// ECA-30: controllers/cart.js and order.js refusals (all 400 `{ message }`).
+export const limitedSupply400 = { message: "Limited supply: max 5" };
+export const productNotAvailable400 = { message: "Product is not available" };
+export const unavailableItems400 = { message: "Remove unavailable items to check out." };
+
+// GET /cart/get-cart -> 200: the first product at the cap (5 x 1800) and the second once.
+export const cartAtCap200 = {
+    cart: {
+        ...cartWithItems200.cart,
+        cartItems: [
+            { productId: first._id, quantity: 5, subtotal: 9000, _id: "6650a1b2c3d4e5f607182962" },
+            { productId: second._id, quantity: 1, subtotal: 1200, _id: "6650a1b2c3d4e5f607182963" },
+        ],
+        totalPrice: 10200,
+    },
+};
+
+// GET /cart/get-cart -> 200: one line of an inactive product (id of outOfStockProduct / discontinuedProduct /
+// archivedProduct, passed in) next to the first product.
+export const cartWithLine200 = (productId) => ({
+    cart: {
+        ...cartWithItems200.cart,
+        cartItems: [
+            cartWithItems200.cart.cartItems[0],
+            { productId, quantity: 1, subtotal: 900, _id: "6650a1b2c3d4e5f607182965" },
+        ],
+        totalPrice: 4500,
+    },
+});

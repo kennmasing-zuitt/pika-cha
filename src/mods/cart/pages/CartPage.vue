@@ -1,6 +1,7 @@
 <script setup>
     import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from "vue";
     import { RouterLink } from "vue-router";
+    import { LOAD_FAILED_COPY } from "../../../lib/supply.js";
     import { getProduct } from "../../catalog/catalog.api.js";
     import CartEmpty from "../components/CartEmpty.vue";
     import CartRow from "../components/CartRow.vue";
@@ -17,6 +18,15 @@
     // productId -> product object, or null when its call failed. A missing key = still loading.
     const products = reactive(new Map());
     const requested = new Set();
+
+    // A line that cannot be bought holds CHECK OUT: its product failed to load (null) or is switched off.
+    // A product still loading (no key yet) does not block.
+    const blocked = computed(() =>
+        items.value.some((item) => {
+            const product = products.get(item.productId);
+            return product === null || product?.isActive === false;
+        }),
+    );
 
     function fetchProducts() {
         for (const { productId } of items.value) {
@@ -44,7 +54,7 @@
     }
 
     // The row disappears, so the focus goes to the banner, the empty heading or the page heading.
-    // An Unavailable row has no product name: no banner, no new copy.
+    // A row whose product did not load has no name to show: no banner, no new copy.
     async function remove(productId) {
         const name = products.get(productId)?.name ?? "";
         removed.value = "";
@@ -85,15 +95,22 @@
 
     async function checkOut() {
         const result = await cart.checkout();
-        if (!result.ok) return;
+        if (!result.ok) {
+            // The server refused (400): a product may have been switched off behind this page.
+            // Ask for every product again so its tag shows and CHECK OUT stays held.
+            if (result.status === 400) {
+                requested.clear();
+                fetchProducts();
+            }
+            return;
+        }
         removed.value = "";
         placed.value = {
             lines: result.order.cartItems.map((item) => {
                 const product = products.get(item.productId);
                 return {
                     key: item._id ?? item.productId,
-                    // TODO(ECA-19): Kenneth confirms the Unavailable wording.
-                    name: product?.name ?? "Unavailable",
+                    name: product?.name ?? LOAD_FAILED_COPY,
                     quantity: item.quantity,
                     subtotal: item.subtotal,
                 };
@@ -158,6 +175,7 @@
                             :total="cart.cart?.totalPrice ?? 0"
                             :busy="Boolean(cart.updating) || cart.clearing || cart.checkingOut"
                             :checking-out="cart.checkingOut"
+                            :blocked="blocked"
                             @clear="askClear"
                             @checkout="checkOut"
                         />
