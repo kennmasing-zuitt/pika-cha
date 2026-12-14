@@ -32,3 +32,23 @@ export function groupOrdersByUser(orders, productsById) {
     list.sort((a, b) => time(b.orders[0]) - time(a.orders[0]));
     return list;
 }
+
+// Turns GET /orders/my-orders into what the Orders page shows: newest first, each line with its name from
+// `productsById` (GET /products/:id per product; the order lines hold ids only). A product that could not be
+// loaded has `name: null` and the page shows "Couldn't load this item".
+export function shapeMyOrders(orders, productsById) {
+    const time = (order) => new Date(order.orderedOn).getTime() || 0;
+    return [...(orders ?? [])]
+        .map((order) => ({
+            id: order._id,
+            orderedOn: order.orderedOn,
+            totalPrice: order.totalPrice,
+            items: (order.productsOrdered ?? []).map((item) => ({
+                productId: item.productId,
+                name: productsById?.get?.(item.productId)?.name ?? null,
+                quantity: item.quantity,
+                subtotal: item.subtotal,
+            })),
+        }))
+        .sort((a, b) => time(b) - time(a));
+}

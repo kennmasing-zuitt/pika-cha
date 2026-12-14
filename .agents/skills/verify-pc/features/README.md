@@ -11,5 +11,8 @@
 | `/dashboard`           | [Admin products list](admin-products.md)                             | ECA-11, ECA-14, ECA-15, ECA-17, ECA-34                 |
 | `/dashboard`           | [Admin dashboard: Orders, Users, turn off, Make admin](dashboard.md) | ECA-34                                                 |
 | `/admin`               | redirects to `/dashboard` ([dashboard.md](dashboard.md))             | ECA-34                                                 |
+| `/profile`             | [Profile and change password](account.md)                            | ECA-35                                                 |
+| `/orders`              | [Order history](account.md)                                          | ECA-35                                                 |
+| `/`                    | [Featured products above Shop all](account.md)                       | ECA-35                                                 |
 | every route            | [Theme switch in the nav and 1920px page width](theme.md)            | ECA-9                                                  |
 | every route            | [Mobile nav: bar, cart count and right drawer](nav.md)               | ECA-33                                                 |

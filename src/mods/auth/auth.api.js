@@ -24,3 +24,10 @@ export async function fetchMe() {
     const { data } = await api.get("/users/details");
     return data;
 }
+
+// PATCH /users/update-password { currentPassword, newPassword } (Bearer) -> 200 { message } | 401 { message:
+// "Current password is wrong." } | 400 { message }. Only the status leaves this function; no password is kept.
+export async function changePassword({ currentPassword, newPassword }) {
+    const { status } = await api.patch("/users/update-password", { currentPassword, newPassword });
+    return status;
+}

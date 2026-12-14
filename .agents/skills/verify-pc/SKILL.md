@@ -46,6 +46,7 @@ and a clean server checkout. After editing `src/`, `doctor` fails until `down` +
   sign-in, reload, Log out, `/dashboard` and `/admin` guards, after-register notice, logged-in guard on `/login` and `/register` (ECA-31), nav and footer per role), light and dark;
   shots `login-<state>-<w>[-dark]`.
 - `flow dashboard --width 390,1440` (ECA-34): admin `/dashboard` (guards, DASHBOARD menu at 1440 / drawer list at 390, Products with centred headers and the price-0 error, Turn off reasons, Orders grouped by e-mail, Users, Make admin with the PATCH held), light and dark; shots `dashboard-<view>-<theme>-<w>`. Also `api GET /orders/all-orders|/users/all`.
+- `flow account --width 390,1440` (ECA-35): Profile (details equal `GET /users/details`, change password: blocked, wrong current 401, valid 200 and the new password logs in), Order history (fresh shopper 404 empty state, two orders equal `GET /orders/my-orders`), Featured on Home (top 3 of `GET /products/active` by `createdOn`), guards (guest, admin) and the Orders/Profile nav links (navbar at 1440, drawer tap at 390), light and dark; shots `account-<screen>-<theme>-<w>`.
 - `fit wide`: nav, main and footer each in a centred container of min(viewport, 1920)px, backgrounds full width, no sideways scroll.
 - `api GET /products/active --expect 200`; `api GET /users/details --as admin|shopper`. Tokens and
   password hashes are redacted. Seed logins are read from the server's `seed.js`, never printed.

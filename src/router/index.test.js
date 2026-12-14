@@ -75,7 +75,7 @@ describe("cart route", () => {
         expect(cart).toMatchObject({ path: "cart", name: "Cart", meta: { role: "shopper" } });
     });
 
-    it("adds no other route", () => {
+    it("adds only the Orders and Profile routes after Cart", () => {
         expect(layout().children.map((r) => r.name ?? `redirect ${r.path}`)).toEqual([
             "Home",
             "Product",
@@ -84,6 +84,8 @@ describe("cart route", () => {
             "Dashboard",
             "redirect admin",
             "Cart",
+            "Orders",
+            "Profile",
             "Error",
         ]);
     });
@@ -182,5 +184,60 @@ describe("logged-in guard", () => {
         const route = await goTo("/login?registered=1", { token: "T", details: shopperDetails });
         expect(route.path).toBe("/");
         expect(route.query.registered).toBeUndefined();
+    });
+});
+
+describe("account routes (ECA-35)", () => {
+    const child = (name) => layout().children.find((r) => r.name === name);
+    const before = (name) =>
+        layout().children.findIndex((r) => r.name === name) <
+        layout().children.findIndex((r) => r.name === "Error");
+
+    it("has /profile for any logged-in user and /orders for shoppers, both before the catch-all", () => {
+        expect(child("Profile")).toMatchObject({ path: "profile", meta: { auth: true } });
+        expect(child("Orders")).toMatchObject({ path: "orders", meta: { role: "shopper" } });
+        expect(before("Profile") && before("Orders")).toBe(true);
+    });
+
+    it("sends a guest from /profile and /orders to Log in", async () => {
+        expect((await goTo("/profile")).name).toBe("Login");
+        expect((await goTo("/orders")).name).toBe("Login");
+    });
+
+    it("lets a shopper open /profile and /orders", async () => {
+        for (const [path, name] of [
+            ["/profile", "Profile"],
+            ["/orders", "Orders"],
+        ]) {
+            const route = await goTo(path, { token: "T", details: shopperDetails });
+            expect(route.name).toBe(name);
+        }
+    });
+
+    it("lets an admin open /profile but sends them from /orders to Dashboard", async () => {
+        expect((await goTo("/profile", { token: "T", details: adminDetails })).name).toBe(
+            "Profile",
+        );
+        const route = await goTo("/orders", { token: "T", details: adminDetails });
+        expect(route.name).toBe("Dashboard");
+    });
+
+    it("keeps the other protected paths as they were for guest, shopper and admin", async () => {
+        const expected = {
+            "/cart": ["Login", "Cart", "Dashboard"],
+            "/dashboard": ["Login", "Home", "Dashboard"],
+            "/admin": ["Login", "Home", "Dashboard"],
+        };
+        // Each visit is a fresh page load: no saved session carries over from the one before.
+        const visit = async (path, options) => {
+            localStorage.clear();
+            setActivePinia(createPinia());
+            return (await goTo(path, options)).name;
+        };
+        for (const [path, [guest, shopper, admin]] of Object.entries(expected)) {
+            expect(await visit(path)).toBe(guest);
+            expect(await visit(path, { token: "T", details: shopperDetails })).toBe(shopper);
+            expect(await visit(path, { token: "T", details: adminDetails })).toBe(admin);
+        }
     });
 });

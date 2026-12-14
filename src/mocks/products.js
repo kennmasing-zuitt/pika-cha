@@ -20,6 +20,41 @@ export const activeProducts = [
     },
 ];
 
+// ECA-35 Featured: five active products with distinct createdOn, listed oldest first like the server does.
+// The newest three are Newest, Second, Third.
+export const featuredProducts = [
+    {
+        ...activeProducts[0],
+        _id: "6650a1b2c3d4e5f607182951",
+        name: "Oldest",
+        createdOn: "2026-11-01T08:00:00.000Z",
+    },
+    {
+        ...activeProducts[0],
+        _id: "6650a1b2c3d4e5f607182952",
+        name: "Third",
+        createdOn: "2026-12-03T08:00:00.000Z",
+    },
+    {
+        ...activeProducts[0],
+        _id: "6650a1b2c3d4e5f607182953",
+        name: "Newest",
+        createdOn: "2026-12-13T08:00:00.000Z",
+    },
+    {
+        ...activeProducts[0],
+        _id: "6650a1b2c3d4e5f607182954",
+        name: "Second",
+        createdOn: "2026-12-10T08:00:00.000Z",
+    },
+    {
+        ...activeProducts[0],
+        _id: "6650a1b2c3d4e5f607182955",
+        name: "Older",
+        createdOn: "2026-11-20T08:00:00.000Z",
+    },
+];
+
 // auth.js errorHandler body.
 export const serverError = {
     error: { message: "Internal Server Error", errorCode: "SERVER_ERROR", details: "boom" },

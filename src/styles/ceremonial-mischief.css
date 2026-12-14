@@ -2312,3 +2312,112 @@ body {
         align-items: flex-start;
     }
 }
+
+/* Account pages (ECA-35): Profile and Order history share a 640px centred column; Featured above the catalog. */
+.cm-account {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+    max-width: 640px;
+    margin-inline: auto;
+    padding: 24px 0 96px;
+}
+
+.cm-account-title {
+    margin: 0;
+    font-size: 3rem;
+    line-height: 1;
+    color: var(--primary);
+}
+
+.cm-profile-card {
+    display: flex;
+    flex-direction: column;
+}
+
+.cm-profile-card .cm-field:last-of-type {
+    margin-bottom: 20px;
+}
+
+.cm-profile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin: 0;
+}
+
+.cm-profile-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.cm-profile-item dt {
+    color: var(--text-muted);
+}
+
+.cm-profile-item dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.cm-profile-subtitle {
+    margin: 0 0 16px;
+    font-size: 2rem;
+    line-height: 1;
+    color: var(--primary);
+}
+
+.cm-profile-card .cm-alert {
+    margin-bottom: 20px;
+}
+
+.cm-account-orders {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cm-account-orders .cm-order,
+.cm-account-empty {
+    padding: 24px;
+}
+
+.cm-account-empty {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.cm-account-empty .cm-empty {
+    color: var(--text);
+}
+
+.cm-featured {
+    padding: 48px 0 0;
+}
+
+.cm-featured + .cm-catalog {
+    padding-top: 32px;
+}
+
+.cm-featured-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+@media (min-width: 768px) {
+    .cm-account-title {
+        font-size: 5rem;
+    }
+
+    .cm-featured-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 24px;
+    }
+}

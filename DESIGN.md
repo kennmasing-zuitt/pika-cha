@@ -397,6 +397,16 @@ Keep text minimal: layout explains the action. Approved lines:
   TODO(ECA-34): Kenneth confirms "No orders yet.", "No users yet." (empty lists) and "Unknown user" (an order
   whose user no longer exists).
 
+- Account pages (ECA-35; the strings in the agreed Figma frames, approved by Kenneth 2026-12-14): navbar links
+  **"Orders"** (shoppers) and **"Profile"** (shoppers and admins), also in the mobile drawer. Profile: heading
+  PROFILE, read-only labels **"Name"**, **"Email"**, **"Mobile number"**; card heading **"Change password"**, labels
+  **"Current password"**, **"New password"**, **"Confirm new password"**, button **"Save password"**. Errors:
+  **"Current password is wrong."** (the server's 401), **"Use 8 or more characters."**, **"Passwords don't
+  match."**, **"Enter your current password."** (current field empty). Order history: heading ORDER HISTORY,
+  date ("14 Dec 2026"), `<name> × <n>` lines and **"Total"**; empty card **"No orders yet."** + button
+  **"Keep shopping"**. Home: heading **"Featured"** above **"Shop all"**.
+  TODO(ECA-35): Kenneth confirms the success line **"Password changed."** (not drawn).
+
 Don't add counts ("6 matcha", "7 products · 6 active"), repeated taglines or
 helper text beyond these. Field labels and error messages are always allowed.
 

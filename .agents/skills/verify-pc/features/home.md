@@ -4,6 +4,7 @@
 
 - Layout: nav, one centred container (max 1920px), footer with the tagline.
 - Hero band (approved line, bowl) and "Shop all": one card per active product (name, description, USD price, "View"), 2 columns at 390, 4 at 1440. Each card opens the Product page, see [catalog-product.md](catalog-product.md).
+- FEATURED (ECA-35): above "Shop all", the 3 newest active products by `createdOn`, one column at 390 and three at 1440; the grid below still lists every product. Flows count cards inside `.cm-product-grid`. See [account.md](account.md).
 
 ## How to get to it (user POV)
 

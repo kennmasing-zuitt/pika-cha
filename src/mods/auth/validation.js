@@ -40,3 +40,24 @@ export function validateLogin(values) {
     if (!String(values.password ?? "")) errors.password = LOGIN_MESSAGES.password;
     return errors;
 }
+
+// Change password (Profile, ECA-35). The server checks the current password first, then the new one (>= 8).
+// `confirm` is checked here only: the server never receives it.
+export const PASSWORD_CHANGE_MESSAGES = {
+    currentPassword: "Enter your current password.",
+    newPassword: "Use 8 or more characters.",
+    confirm: "Passwords don't match.",
+};
+
+export function validatePasswordChange(values) {
+    const errors = {};
+    const next = String(values.newPassword ?? "");
+    if (!String(values.currentPassword ?? "")) {
+        errors.currentPassword = PASSWORD_CHANGE_MESSAGES.currentPassword;
+    }
+    if (next.length < 8) errors.newPassword = PASSWORD_CHANGE_MESSAGES.newPassword;
+    if (String(values.confirm ?? "") !== next || !values.confirm) {
+        errors.confirm = PASSWORD_CHANGE_MESSAGES.confirm;
+    }
+    return errors;
+}
