@@ -3624,7 +3624,8 @@ const flows = {
                     );
                     check(
                         `${path}: hit area is at least 44x44`,
-                        box.width >= 44 && box.height >= 44,
+                        // The drawer can sit at a sub-pixel x for a frame after it opens: round before comparing.
+                        Math.round(box.width) >= 44 && Math.round(box.height) >= 44,
                         `${box.width}x${box.height}`,
                     );
                     check(
