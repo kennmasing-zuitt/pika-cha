@@ -137,9 +137,7 @@ describe("LoginPage", () => {
         const { wrapper } = await open({}, "/login?registered=1");
         const notice = wrapper.find("[data-state=registered]");
         expect(notice.exists()).toBe(true);
-        expect(wrapper.find("[role=status]").text()).toBe(
-            "Account created. Log in to start shopping.",
-        );
+        expect(wrapper.find("[role=status]").text()).toBe("Account created. Log in to continue.");
         await submit(wrapper);
         expect(wrapper.find("[role=status]").exists()).toBe(false);
         expect(wrapper.find("[data-state]").exists()).toBe(false);

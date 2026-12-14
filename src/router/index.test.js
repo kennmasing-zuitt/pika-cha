@@ -124,3 +124,51 @@ describe("admin guard", () => {
         expect(route.params.productId).toBe("6650a1b2c3d4e5f607182931");
     });
 });
+
+describe("logged-in guard", () => {
+    const child = (name) => layout().children.find((r) => r.name === name);
+
+    it("marks Log in and Register as guest-only, paths unchanged", () => {
+        expect(child("Login")).toMatchObject({ path: "login", meta: { guestOnly: true } });
+        expect(child("Register")).toMatchObject({ path: "register", meta: { guestOnly: true } });
+    });
+
+    it("lets a guest open /login and /register", async () => {
+        expect((await goTo("/login")).name).toBe("Login");
+        expect((await goTo("/register")).name).toBe("Register");
+    });
+
+    it("sends a shopper from /login and /register to Home", async () => {
+        for (const path of ["/login", "/register"]) {
+            const route = await goTo(path, { token: "T", details: shopperDetails });
+            expect(route.name).toBe("Home");
+            expect(route.path).toBe("/");
+        }
+    });
+
+    it("sends an admin from /login and /register to Admin", async () => {
+        for (const path of ["/login", "/register"]) {
+            const route = await goTo(path, { token: "T", details: adminDetails });
+            expect(route.name).toBe("Admin");
+            expect(route.path).toBe("/admin");
+        }
+    });
+
+    it("opens /login when the saved token is no longer valid, and clears it", async () => {
+        localStorage.setItem("token", "OLD");
+        api.defaults.adapter = fakeAdapter({
+            "GET /users/details": { status: 401, data: { message: "Unauthorized" } },
+        });
+        const router = installGuards(createRouter({ history: createMemoryHistory(), routes }));
+        await router.push("/login");
+        await flushPromises();
+        expect(router.currentRoute.value.name).toBe("Login");
+        expect(localStorage.getItem("token")).toBeNull();
+    });
+
+    it("sends a shopper from /login?registered=1 to / without the notice", async () => {
+        const route = await goTo("/login?registered=1", { token: "T", details: shopperDetails });
+        expect(route.path).toBe("/");
+        expect(route.query.registered).toBeUndefined();
+    });
+});

@@ -2546,7 +2546,7 @@ const flows = {
         },
     },
     register: {
-        about: "Register page against the local server: six labelled fields (Confirm password is browser-only), blocked 10-char mobile and 7-char password (no request sent), bad email -> 400 shown from the server, new random user -> 201 -> /login, then that login works; layout checks; light and dark.",
+        about: "Register page against the local server: six labelled fields (Confirm password is browser-only), blocked 10-char mobile and 7-char password (no request sent), bad email -> 400 shown from the server, new random user -> 201 -> /login with the notice `Account created. Log in to continue.`, then that login works; layout checks; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -2871,6 +2871,7 @@ const flows = {
                         path: location.pathname + location.search,
                         h1: document.querySelector("main h1")?.textContent.trim(),
                         state: document.querySelector("[data-state]")?.dataset.state ?? null,
+                        notice: document.querySelector("[role=status]")?.textContent.trim() ?? null,
                         token: localStorage.getItem("token"),
                         hash: /\\$2[aby]\\$/.test(document.documentElement.innerHTML),
                     })`);
@@ -2884,6 +2885,11 @@ const flows = {
                         "data-state is registered",
                         after.state === "registered",
                         String(after.state),
+                    );
+                    check(
+                        "notice reads exactly: Account created. Log in to continue.",
+                        after.notice === "Account created. Log in to continue.",
+                        String(after.notice),
                     );
                     check(
                         "no token stored, no password hash on the page",
@@ -2919,7 +2925,7 @@ const flows = {
         },
     },
     login: {
-        about: "Log in against the local server: guest page and nav, empty submit (no request), wrong password 401 and unknown email 404 (same banner, no token), seeded shopper -> / and seeded admin -> /admin (token, server role), reload keeps the session, Log out -> /login with the guest nav, /admin guards, after-register notice, nav and footer per role, layout facts; light and dark.",
+        about: "Log in against the local server: guest page and nav, empty submit (no request), wrong password 401 and unknown email 404 (same banner, no token), seeded shopper -> / and seeded admin -> /admin (token, server role), reload keeps the session, Log out -> /login with the guest nav, /admin guards, after-register notice (exact text, ECA-31), logged-in shopper and admin on /login and /register land on / and /admin with the token kept, guests still open both, nav and footer per role, layout facts; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -3424,6 +3430,82 @@ const flows = {
                         (await location()) === "/",
                         await location(),
                     );
+
+                    // A logged-in shopper cannot open /login or /register (ECA-31 AC2, AC6).
+                    const shopperToken = await token();
+                    for (const path of ["/login", "/register"]) {
+                        await open(path);
+                        check(
+                            `shopper on ${path} lands on / (h1 MATCHA), same token, shopper nav`,
+                            (await location()) === "/" &&
+                                (await text("main h1")) === "MATCHA" &&
+                                (await token()) === shopperToken &&
+                                same(await navList(), SHOPPER),
+                            `${await location()} ${await text("main h1")}`,
+                        );
+                        const still = await serverSays();
+                        check(
+                            `server still says shopper after ${path}: 200, isAdmin false`,
+                            still.status === 200 &&
+                                still.email === shopper.email &&
+                                still.isAdmin === false,
+                            `status ${still.status}, isAdmin ${still.isAdmin}`,
+                        );
+                    }
+                    await open("/login?registered=1");
+                    check(
+                        "shopper on /login?registered=1 lands on / with no notice",
+                        (await location()) === "/" &&
+                            (await page.run(
+                                `document.querySelectorAll("[role=status]").length`,
+                            )) === 0,
+                        await location(),
+                    );
+                    await snap("guard-shopper");
+                    await logOut();
+
+                    // Guests still open both pages (ECA-31 AC4).
+                    await open("/register");
+                    check(
+                        "guest opens /register: no redirect, h1 Register, form, token null",
+                        (await location()) === "/register" &&
+                            (await text("main h1")) === "Register" &&
+                            (await page.run(`document.querySelectorAll("main form").length`)) ===
+                                1 &&
+                            (await token()) === null,
+                        `${await location()} ${await text("main h1")}`,
+                    );
+                    await openLogin();
+                    check(
+                        "guest opens /login: no redirect, h1 Log in, form, token null",
+                        (await location()) === "/login" &&
+                            (await text("main h1")) === "Log in" &&
+                            (await token()) === null,
+                        `${await location()} ${await text("main h1")}`,
+                    );
+
+                    // A logged-in admin cannot open /login or /register (ECA-31 AC3, AC7).
+                    await signIn("admin");
+                    const adminKept = await token();
+                    for (const path of ["/login", "/register"]) {
+                        await open(path);
+                        check(
+                            `admin on ${path} lands on /admin (h1 Products), same token, admin nav`,
+                            (await location()) === "/admin" &&
+                                (await text("main h1")) === "Products" &&
+                                (await token()) === adminKept &&
+                                same(await navList(), ADMIN),
+                            `${await location()} ${await text("main h1")}`,
+                        );
+                        const still = await serverSays();
+                        check(
+                            `server still says admin after ${path}: 200, isAdmin true`,
+                            still.status === 200 &&
+                                still.email === admin.email &&
+                                still.isAdmin === true,
+                            `status ${still.status}, isAdmin ${still.isAdmin}`,
+                        );
+                    }
                     await logOut();
 
                     // After Register: success notice (AC5).
@@ -3438,7 +3520,7 @@ const flows = {
                     })()`);
                     check(
                         "notice text is the Figma copy, data-state is registered",
-                        notice.text === "Account created. Log in to start shopping." &&
+                        notice.text === "Account created. Log in to continue." &&
                             notice.state === "registered" &&
                             notice.alerts === 0 &&
                             notice.icon,

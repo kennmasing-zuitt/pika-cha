@@ -25,7 +25,6 @@
     const banner = ref("");
     const sending = ref(false);
     // After Register: a success notice until the first submit.
-    // TODO(ECA-11): Kenneth confirms the notice copy. Figma shows it; DESIGN.md → Copy does not list it.
     const registered = ref(route.query.registered === "1");
 
     // The server answers a wrong password with 401 and an unknown email with 404: one state for both.
@@ -68,7 +67,7 @@
                 </p>
                 <p v-else-if="registered" class="cm-alert cm-alert-success" role="status">
                     <i class="bi bi-check-circle" aria-hidden="true"></i>
-                    Account created. Log in to start shopping.
+                    Account created. Log in to continue.
                 </p>
                 <div class="cm-auth-fields">
                     <div v-for="field in fields" :key="field.name" class="cm-field">
