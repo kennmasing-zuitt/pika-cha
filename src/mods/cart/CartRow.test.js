@@ -194,6 +194,15 @@ describe("CartRow supply (ECA-30)", () => {
         wrapper.unmount();
     });
 
+    it("puts the tag after the price each, as in the cart frames (ECA-30R2)", () => {
+        const wrapper = row({ product: outOfStockProduct });
+        const kids = [...wrapper.find(".cm-cart-info").element.children].map((el) => el.className);
+        expect(kids[0]).toContain("cm-cart-name");
+        expect(kids[1]).toContain("cm-cart-each");
+        expect(kids[2]).toContain("cm-tag");
+        wrapper.unmount();
+    });
+
     it("an active product has no tag, and neither does a loading or failed one", () => {
         for (const props of [{}, { product: undefined }, { product: null }]) {
             const wrapper = row(props);

@@ -1828,6 +1828,16 @@ body {
     margin-top: 8px;
 }
 
+/* A disabled CHECK OUT / ADD TO CART is a faded Primary pill, as drawn in Figma 42:119, 42:612 and
+   42:442 (ECA-30R2). Other disabled primary buttons keep the app-wide Border fill. */
+.cm-cart-checkout.btn-primary,
+.cm-add-row .btn-primary {
+    --bs-btn-disabled-color: var(--on-primary);
+    --bs-btn-disabled-bg: var(--primary);
+    --bs-btn-disabled-border-color: var(--primary);
+    --bs-btn-disabled-opacity: 0.4;
+}
+
 .cm-order-placed {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

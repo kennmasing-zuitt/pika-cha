@@ -52,8 +52,8 @@
         /></span>
         <div class="cm-cart-info">
             <h2 class="h-anton cm-cart-name">{{ name }}</h2>
-            <StatusTag v-if="tag" :text="tag" />
             <p v-if="product" class="cm-cart-each">{{ formatPrice(product.price) }} each</p>
+            <StatusTag v-if="tag" :text="tag" />
         </div>
         <template v-if="product !== null">
             <QuantityStepper
