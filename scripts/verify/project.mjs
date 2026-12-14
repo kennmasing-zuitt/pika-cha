@@ -3790,7 +3790,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a third whose product request is failed in the browser (CDP Fetch), every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, that row is `Couldn't load this item`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Couldn't load this item` for that line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; that line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared. Checkout (ECA-25): POST /orders/checkout answers 403 for the admin, 404 `No Items to Checkout.` for a cart with no lines and 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 (0 orders) for the fresh shopper; the summary has a primary CHECK OUT between TOTAL and CLEAR CART; with the cart emptied behind the page CHECK OUT shows the server message and no ORDER PLACED; with A x2 and B x1 and the POST held (CDP Fetch) CHECK OUT, steppers, REMOVE and CLEAR CART are disabled, a second click and Enter send nothing, and after release there is exactly one POST (201), one PUT /cart/clear-cart (200), then GET /cart/get-cart; GET /orders/my-orders goes 0 -> 1 with the cart as clicked, the cart is empty and the badge gone; the same /cart route shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked, KEEP SHOPPING to /, Sakura panel and Surface card tokens, bowl beside the text at 1440 and above it at 390; back on /cart is the empty state; at 1440 light a shopper whose PUT clear-cart fails (CDP Fetch.failRequest) still sees ORDER PLACED, one POST, one PUT, a reload of the cart and no second POST after 3 s; shots cart-checkout, cart-order-placed and cart-order-placed-clear-failed. Supply (ECA-30): the server refuses add-to-cart for a missing or archived product (400 `Product is not available`), 6 of a product (400 `Limited supply: max 5`), update-cart-quantity 6 (400 same) and checkout with an archived item (400 `Remove unavailable items to check out.`, no order); a cart row of a product archived with out_of_stock, discontinued or no reason shows `Out of stock`, `Discontinued` or `Not for sale right now`, CHECK OUT is disabled with the line above it and REMOVE releases it; a row whose product request fails shows `Couldn't load this item` with the same hold; steppers stop at 5 (cart rows) and at 5 minus the cart quantity (product page) with `Limited supply: max 5`; an archived product's page shows its tag, no ADD TO CART (shopper and guest); with the server changed behind the open page, ADD TO CART and CHECK OUT show the server text and keep quantity and rows, one request each; every new string equals DESIGN.md Copy. Summary dash (ECA-30R2): while a cart row cannot load (its GET /products/:id failed in the browser) ORDER SUMMARY Items and TOTAL read a dash with no $ (the server's totalPrice stays real), the row is a name, an empty tile and REMOVE (no tin, stepper or subtotal), CHECK OUT is held with the line in the Text colour, and removing that row brings the real numbers back; tagged rows keep their quantity with a disabled stepper; the product page stepper reads 0 at 5 in the cart. Shots cart-summary-dash, cart-unavailable-tags, cart-load-failed, cart-cap, product-cap and product-unavailable.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a third whose product request is failed in the browser (CDP Fetch), every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, that row is `Couldn't load this item`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Couldn't load this item` for that line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; that line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared. Checkout (ECA-25): POST /orders/checkout answers 403 for the admin, 404 `No Items to Checkout.` for a cart with no lines and 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 (0 orders) for the fresh shopper; the summary has a primary CHECK OUT between TOTAL and CLEAR CART; with the cart emptied behind the page CHECK OUT shows the server message and no ORDER PLACED; with A x2 and B x1 and the POST held (CDP Fetch) CHECK OUT, steppers, REMOVE and CLEAR CART are disabled, a second click and Enter send nothing, and after release there is exactly one POST (201), one PUT /cart/clear-cart (200), then GET /cart/get-cart; GET /orders/my-orders goes 0 -> 1 with the cart as clicked, the cart is empty and the badge gone; the same /cart route shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked, KEEP SHOPPING to /, Sakura panel and Surface card tokens, badge beside the text at 1440 and above it at 390; back on /cart is the empty state; at 1440 light a shopper whose PUT clear-cart fails (CDP Fetch.failRequest) still sees ORDER PLACED, one POST, one PUT, a reload of the cart and no second POST after 3 s; shots cart-checkout, cart-order-placed and cart-order-placed-clear-failed. Supply (ECA-30): the server refuses add-to-cart for a missing or archived product (400 `Product is not available`), 6 of a product (400 `Limited supply: max 5`), update-cart-quantity 6 (400 same) and checkout with an archived item (400 `Remove unavailable items to check out.`, no order); a cart row of a product archived with out_of_stock, discontinued or no reason shows `Out of stock`, `Discontinued` or `Not for sale right now`, CHECK OUT is disabled with the line above it and REMOVE releases it; a row whose product request fails shows `Couldn't load this item` with the same hold; steppers stop at 5 (cart rows) and at 5 minus the cart quantity (product page) with `Limited supply: max 5`; an archived product's page shows its tag, no ADD TO CART (shopper and guest); with the server changed behind the open page, ADD TO CART and CHECK OUT show the server text and keep quantity and rows, one request each; every new string equals DESIGN.md Copy. Summary dash (ECA-30R2): while a cart row cannot load (its GET /products/:id failed in the browser) ORDER SUMMARY Items and TOTAL read a dash with no $ (the server's totalPrice stays real), the row is a name, an empty tile and REMOVE (no tin, stepper or subtotal), CHECK OUT is held with the line in the Text colour, and removing that row brings the real numbers back; tagged rows keep their quantity with a disabled stepper; the product page stepper reads 0 at 5 in the cart. Shots cart-summary-dash, cart-unavailable-tags, cart-load-failed, cart-cap, product-cap and product-unavailable.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -6206,7 +6206,7 @@ const flows = {
                                 const placed = q(".cm-order-placed");
                                 const h1 = placed ? placed.querySelector("h1") : null;
                                 const keep = placed ? placed.querySelector("a.btn-primary") : null;
-                                const bowl = placed ? placed.querySelector(".cm-order-placed-bowl") : null;
+                                const badge = placed ? placed.querySelector(".cm-order-placed-badge") : null;
                                 const body = placed ? placed.querySelector(".cm-order-placed-body") : null;
                                 const card = placed ? placed.querySelector(".cm-order-placed-card") : null;
                                 const amount = placed ? placed.querySelector(".cm-order-placed-amount") : null;
@@ -6243,7 +6243,7 @@ const flows = {
                                         totalLabel: text(placed, ".cm-order-placed-total .label"),
                                         focusOnTitle: document.activeElement === h1,
                                         keep: { text: keep.textContent.trim(), href: keep.getAttribute("href"), rect: r(keep), primary: keep.classList.contains("btn-primary") },
-                                        bowl: { rect: r(bowl), alt: bowl.getAttribute("alt"), loaded: bowl.complete && bowl.naturalWidth > 0 },
+                                        badge: { rect: r(badge), alt: badge.getAttribute("alt"), src: badge.getAttribute("src"), width: badge.naturalWidth, loaded: badge.complete && badge.naturalWidth > 0, bowls: placed.querySelectorAll(".cm-order-placed-bowl, img[src*='hero-bowl']").length },
                                         body: r(body),
                                         panel: r(placed),
                                         card: r(card),
@@ -6490,7 +6490,7 @@ const flows = {
                         const P = v.placed;
                         const wide = width >= 992;
                         check(
-                            "ECA-25 AC5: ORDER PLACED matches Figma 20:5308 / 20:5351: Sakura panel (theme token) with XL radius and On-fill text, Surface lines card with a Border rule above TOTAL, tabular figures, KEEP SHOPPING primary (/, 44px+); bowl beside the text at 1440 and above it at 390; no sideways scroll",
+                            "ECA-25 AC5: ORDER PLACED matches Figma 20:5308 / 20:5351: Sakura panel (theme token) with XL radius and On-fill text, Surface lines card with a Border rule above TOTAL, tabular figures, KEEP SHOPPING primary (/, 44px+); badge beside the text at 1440 and above it at 390; no sideways scroll",
                             P &&
                                 P.panelBg === P.tokens.secondary &&
                                 P.panelRadius === P.tokens.xl &&
@@ -6504,17 +6504,17 @@ const flows = {
                                 P.keep.href === "/" &&
                                 P.keep.text.toLowerCase() === "keep shopping" &&
                                 P.keep.rect.h >= 44 &&
-                                P.bowl.alt === "" &&
-                                P.bowl.loaded &&
+                                P.badge.alt === "" &&
+                                P.badge.loaded &&
                                 (wide
-                                    ? P.bowl.rect.r <= P.body.l + 1 && P.keep.rect.w < P.card.w
-                                    : P.bowl.rect.b <= P.body.t + 1 &&
+                                    ? P.badge.rect.r <= P.body.l + 1 && P.keep.rect.w < P.card.w
+                                    : P.badge.rect.b <= P.body.t + 1 &&
                                       P.keep.rect.w >= P.card.w - 2) &&
                                 v.overflow <= 0,
                             JSON.stringify({
                                 panelBg: P?.panelBg,
                                 panelRadius: P?.panelRadius,
-                                bowl: P?.bowl.rect,
+                                badge: P?.badge.rect,
                                 body: P?.body,
                                 keep: P?.keep.rect,
                                 card: P?.card,
@@ -6523,6 +6523,112 @@ const flows = {
                         );
                         screenshots.push(
                             await shot(`cart-order-placed-${theme}-${width}`, { full: true }),
+                        );
+
+                        // --- ECA-32 AC1: the swirl badge, not the bowl ---
+                        check(
+                            "ECA-32 AC1: the panel shows the swirl badge (order-placed-badge-export, 320px file, decorative, loaded) and no bowl; 160px wide below 992px and up to 320px from 992px; beside the text at 1440, above it at 390; no sideways scroll",
+                            P.badge.loaded &&
+                                P.badge.width === 320 &&
+                                P.badge.alt === "" &&
+                                /order-placed-badge-export/.test(P.badge.src) &&
+                                P.badge.bowls === 0 &&
+                                (wide
+                                    ? P.badge.rect.w > 160 && P.badge.rect.w <= 320.5
+                                    : Math.abs(P.badge.rect.w - 160) <= 1) &&
+                                (wide
+                                    ? P.badge.rect.r <= P.body.l + 1
+                                    : P.badge.rect.b <= P.body.t + 1) &&
+                                v.overflow <= 0,
+                            JSON.stringify({
+                                src: P.badge.src,
+                                natural: P.badge.width,
+                                rect: P.badge.rect,
+                                bowls: P.badge.bowls,
+                            }),
+                        );
+
+                        // --- ECA-32 AC2/AC3/AC7: heading takes focus with no box; controls keep the ring ---
+                        const keyEvent = async (name, shift) => {
+                            const m = { Tab: { key: "Tab", code: "Tab", vk: 9 } }[name];
+                            for (const type of ["rawKeyDown", "keyUp"])
+                                await page.send("Input.dispatchKeyEvent", {
+                                    type,
+                                    key: m.key,
+                                    code: m.code,
+                                    windowsVirtualKeyCode: m.vk,
+                                    modifiers: shift ? 8 : 0,
+                                });
+                            await sleep(450);
+                        };
+                        const focusState = () =>
+                            page.run(`(() => {
+                                const el = document.activeElement;
+                                const d = document.createElement("div");
+                                d.style.boxShadow = "var(--rim)";
+                                document.body.appendChild(d);
+                                const rim = getComputedStyle(d).boxShadow;
+                                d.remove();
+                                const cs = getComputedStyle(el);
+                                return {
+                                    tag: el.tagName,
+                                    cls: el.className,
+                                    href: el.getAttribute("href"),
+                                    visible: el.matches(":focus-visible"),
+                                    outline: cs.outlineStyle + " " + cs.outlineWidth,
+                                    shadow: cs.boxShadow,
+                                    rim,
+                                    inPanel: !!el.closest(".cm-order-placed"),
+                                };
+                            })()`);
+                        const noBox = (f) =>
+                            f.visible &&
+                            (f.outline.startsWith("none") || /\s0px$/.test(f.outline)) &&
+                            f.shadow === "none";
+                        const ring = (f) => f.visible && f.shadow === f.rim && f.shadow !== "none";
+                        const initial = P.focusOnTitle;
+                        await keyEvent("Tab");
+                        const onKeep = await focusState();
+                        const seen = [];
+                        for (let i = 0; i < 14; i++) {
+                            await keyEvent("Tab", true);
+                            const f = await focusState();
+                            seen.push(f);
+                            const hasNav = seen.some(
+                                (x) => x.href === "/cart" || /navbar-toggler/.test(x.cls),
+                            );
+                            if (hasNav && seen.some((x) => /cm-theme-toggle/.test(x.cls))) break;
+                        }
+                        // Below 992px the nav is collapsed, so the Cart link is not tabbable: its toggler stands in.
+                        const navCart = seen.find(
+                            (f) => f.href === "/cart" || /navbar-toggler/.test(f.cls),
+                        );
+                        const toggle = seen.find((f) => /cm-theme-toggle/.test(f.cls));
+                        await page.run(`document.querySelector(".cm-order-placed h1").focus()`);
+                        const onTitle = await focusState();
+                        check(
+                            "ECA-32 AC2/AC7: the heading is focused with no key pressed after checkout; after a real Tab and Shift+Tab, h1.focus() matches :focus-visible and shows no outline and no box-shadow",
+                            initial === true &&
+                                onTitle.tag === "H1" &&
+                                /cm-order-placed-title/.test(onTitle.cls) &&
+                                noBox(onTitle),
+                            JSON.stringify({ initial, onTitle }),
+                        );
+                        check(
+                            "ECA-32 AC3: with the keyboard, KEEP SHOPPING (a.btn-primary), the nav Cart link (the menu button below 992px) and the theme switch match :focus-visible and keep the paper-cut rim (box-shadow equals var(--rim))",
+                            onKeep.tag === "A" &&
+                                /btn-primary/.test(onKeep.cls) &&
+                                ring(onKeep) &&
+                                !!navCart &&
+                                ring(navCart) &&
+                                !!toggle &&
+                                ring(toggle),
+                            JSON.stringify({
+                                onKeep,
+                                navCart: navCart ?? null,
+                                toggle: toggle ?? null,
+                                seen: seen.map((f) => f.cls || f.tag),
+                            }),
                         );
 
                         // --- KEEP SHOPPING, then back to the cart ---
