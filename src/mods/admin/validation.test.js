@@ -18,21 +18,32 @@ describe("validateProduct", () => {
         });
     });
 
-    it.each(["", "  ", "abc", "-1", "-0.01", "1e999", "0x10", "1,5", "Infinity", "NaN"])(
-        "rejects the price %j",
+    it.each(["", "  ", "abc", "1e999", "0x10", "1,5", "Infinity", "NaN"])(
+        "rejects the price %j as not a number",
         (price) => {
-            expect(validateProduct({ ...ok, price })).toEqual({ price: PRODUCT_MESSAGES.price });
+            expect(validateProduct({ ...ok, price })).toEqual({ price: "Price must be a number." });
         },
     );
 
-    it.each(["0", "0.00", "12.5", " 7 ", ".5", "1800"])("accepts the price %j", (price) => {
+    it.each(["0", "0.00", " 0 ", "-1", "-0.01", "-.5"])(
+        "rejects the price %j with the exact line for 0 or less",
+        (price) => {
+            expect(validateProduct({ ...ok, price })).toEqual({
+                price: "Price must be more than 0.",
+            });
+        },
+    );
+
+    it.each(["12.5", " 7 ", ".5", "0.01", "1800"])("accepts the price %j", (price) => {
         expect(validateProduct({ ...ok, price })).toEqual({});
     });
 
     it("reports every bad field at once", () => {
-        expect(validateProduct({ name: "", description: "", price: "-1" })).toEqual(
-            PRODUCT_MESSAGES,
-        );
+        expect(validateProduct({ name: "", description: "", price: "-1" })).toEqual({
+            name: PRODUCT_MESSAGES.name,
+            description: PRODUCT_MESSAGES.description,
+            price: PRODUCT_MESSAGES.priceZero,
+        });
     });
 });
 
@@ -43,7 +54,7 @@ describe("toPayload", () => {
         expect(typeof body.price).toBe("number");
     });
 
-    it("keeps a price of 0", () => {
-        expect(toPayload({ ...ok, price: "0.00" }).price).toBe(0);
+    it("keeps the number as typed", () => {
+        expect(toPayload({ ...ok, price: "0.50" }).price).toBe(0.5);
     });
 });

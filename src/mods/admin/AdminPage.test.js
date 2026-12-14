@@ -361,9 +361,16 @@ describe("AdminPage", () => {
         }
         const switchOf = (wrapper, i) => wrapper.findAll("[role=switch]")[i];
         const chipOf = (wrapper, i) => wrapper.findAll(".cm-chip")[i].text();
+        const confirmButton = (wrapper) => wrapper.find(".cm-confirm .btn-primary");
+        // Turning a product off goes through the reason dialog: the helper presses TURN OFF too.
         const click = async (wrapper, i) => {
+            const turningOff = switchOf(wrapper, i).attributes("aria-checked") === "true";
             await switchOf(wrapper, i).trigger("click");
             await flushPromises();
+            if (turningOff) {
+                await confirmButton(wrapper).trigger("click");
+                await flushPromises();
+            }
         };
         const ready = async () => {
             const mounted = await mountAdmin();
@@ -478,7 +485,10 @@ describe("AdminPage", () => {
             };
             const { wrapper } = await ready();
             await switchOf(wrapper, 0).trigger("click");
+            await confirmButton(wrapper).trigger("click");
             expect(switchOf(wrapper, 0).attributes("aria-disabled")).toBe("true");
+            expect(confirmButton(wrapper).attributes("disabled")).toBeDefined();
+            await confirmButton(wrapper).trigger("click");
             await switchOf(wrapper, 0).trigger("click");
             await switchOf(wrapper, 0).trigger("click");
             expect(calls.filter((c) => c.startsWith("PATCH"))).toEqual([
@@ -503,6 +513,145 @@ describe("AdminPage", () => {
             expect(wrapper.find("[role=status]").exists()).toBe(true);
             await wrapper.find(".btn-primary").trigger("click");
             expect(wrapper.find("[role=status]").exists()).toBe(false);
+        });
+    });
+    describe("turn off asks for the reason (ECA-34)", () => {
+        const active = allProducts[0];
+        const archiveRoute = `PATCH /products/${active._id}/archive`;
+
+        function serveArchive(status = 200, data = archived200) {
+            const sent = [];
+            const calls = [];
+            const inner = fakeAdapter(
+                {
+                    "GET /products/all": { status: 200, data: allProducts },
+                    [archiveRoute]: { status, data },
+                },
+                calls,
+            );
+            api.defaults.adapter = (config) => {
+                if (config.method === "patch") {
+                    sent.push(config.data === undefined ? undefined : JSON.parse(config.data));
+                }
+                return inner(config);
+            };
+            return { sent, calls };
+        }
+        const ready = async () => {
+            const mounted = await mountAdmin();
+            await flushPromises();
+            return mounted;
+        };
+        const firstSwitch = (wrapper) => wrapper.findAll("[role=switch]")[0];
+        const dialog = (wrapper) => wrapper.find(".cm-confirm[role=dialog]");
+
+        it("opens a dialog named for the product, with Out of stock chosen, and sends nothing yet", async () => {
+            const { sent } = serveArchive();
+            const { wrapper } = await ready();
+            await firstSwitch(wrapper).trigger("click");
+            await flushPromises();
+            expect(dialog(wrapper).find("h2").text()).toBe(`Turn off ${active.name}?`);
+            const radios = dialog(wrapper).findAll("input[type=radio]");
+            expect(radios.map((r) => r.element.checked)).toEqual([true, false]);
+            expect(
+                dialog(wrapper)
+                    .findAll("label")
+                    .map((l) => l.text()),
+            ).toEqual(["Out of stock", "Discontinued"]);
+            expect(
+                dialog(wrapper)
+                    .findAll("button")
+                    .map((b) => b.text()),
+            ).toEqual(["Cancel", "Turn off"]);
+            expect(sent).toEqual([]);
+            expect(firstSwitch(wrapper).attributes("aria-checked")).toBe("true");
+        });
+
+        it.each([
+            ["the default", null, "out_of_stock"],
+            ["Discontinued", 1, "discontinued"],
+        ])("TURN OFF with %s sends { reason: %s }", async (_label, pick, reason) => {
+            const { sent } = serveArchive();
+            const { wrapper } = await ready();
+            firstSwitch(wrapper).element.focus();
+            await firstSwitch(wrapper).trigger("click");
+            await flushPromises();
+            if (pick !== null) await dialog(wrapper).findAll("input")[pick].setValue(true);
+            await dialog(wrapper).find(".btn-primary").trigger("click");
+            await flushPromises();
+            expect(sent).toEqual([{ reason }]);
+            expect(dialog(wrapper).exists()).toBe(false);
+            expect(firstSwitch(wrapper).attributes("aria-checked")).toBe("false");
+            expect(document.activeElement).toBe(firstSwitch(wrapper).element);
+        });
+
+        it("starts on Out of stock again after a cancelled Discontinued", async () => {
+            serveArchive();
+            const { wrapper } = await ready();
+            await firstSwitch(wrapper).trigger("click");
+            await flushPromises();
+            await dialog(wrapper).findAll("input")[1].setValue(true);
+            await dialog(wrapper).find(".btn-secondary").trigger("click");
+            await flushPromises();
+            await firstSwitch(wrapper).trigger("click");
+            await flushPromises();
+            expect(
+                dialog(wrapper)
+                    .findAll("input")
+                    .map((r) => r.element.checked),
+            ).toEqual([true, false]);
+        });
+
+        it("CANCEL and Esc close it, leave the row on and send nothing; focus returns to the switch", async () => {
+            const { sent } = serveArchive();
+            const { wrapper } = await ready();
+            for (const close of [
+                () => dialog(wrapper).find(".btn-secondary").trigger("click"),
+                () => dialog(wrapper).trigger("keydown", { key: "Escape" }),
+            ]) {
+                firstSwitch(wrapper).element.focus();
+                await firstSwitch(wrapper).trigger("click");
+                await flushPromises();
+                expect(dialog(wrapper).exists()).toBe(true);
+                await close();
+                await flushPromises();
+                expect(dialog(wrapper).exists()).toBe(false);
+                expect(firstSwitch(wrapper).attributes("aria-checked")).toBe("true");
+                expect(wrapper.findAll(".cm-chip")[0].text()).toBe("Active");
+                expect(document.activeElement).toBe(firstSwitch(wrapper).element);
+            }
+            expect(sent).toEqual([]);
+        });
+
+        it("turning a product on never opens the dialog", async () => {
+            const calls = [];
+            api.defaults.adapter = fakeAdapter(
+                {
+                    "GET /products/all": { status: 200, data: allProducts },
+                    [`PATCH /products/${allProducts[2]._id}/activate`]: {
+                        status: 200,
+                        data: activated200,
+                    },
+                },
+                calls,
+            );
+            const { wrapper } = await ready();
+            await wrapper.findAll("[role=switch]")[2].trigger("click");
+            await flushPromises();
+            expect(dialog(wrapper).exists()).toBe(false);
+            expect(calls.at(-1)).toBe(`PATCH /products/${allProducts[2]._id}/activate`);
+        });
+
+        it("a 400 for the reason shows the server text and closes the dialog", async () => {
+            serveArchive(400, { error: "Invalid reason" });
+            const { wrapper } = await ready();
+            await firstSwitch(wrapper).trigger("click");
+            await flushPromises();
+            await dialog(wrapper).find(".btn-primary").trigger("click");
+            await flushPromises();
+            expect(wrapper.find(".cm-error[role=alert]").text()).toBe("Invalid reason");
+            expect(dialog(wrapper).exists()).toBe(false);
+            expect(firstSwitch(wrapper).attributes("aria-checked")).toBe("true");
         });
     });
 });

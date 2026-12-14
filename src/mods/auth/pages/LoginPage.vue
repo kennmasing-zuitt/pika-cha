@@ -43,7 +43,7 @@
                 password: values.password,
             });
             // Home is the catalog for now (ECA-12).
-            await router.push(user.isAdmin ? { name: "Admin" } : { name: "Home" });
+            await router.push(user.isAdmin ? { name: "Dashboard" } : { name: "Home" });
         } catch (err) {
             const status = err?.response?.status;
             banner.value = status === 401 || status === 404 ? WRONG : messageOf(err);

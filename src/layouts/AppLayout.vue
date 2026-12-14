@@ -5,6 +5,7 @@
     import ThemeToggle from "../components/ThemeToggle.vue";
     import { useAuthStore } from "../mods/auth/auth.store.js";
     import { useCartStore } from "../mods/cart/cart.store.js";
+    import DashboardMenu from "./DashboardMenu.vue";
 
     const route = useRoute();
     const router = useRouter();
@@ -14,7 +15,9 @@
     // Links per role. Shop is the catalog (Home for now). Log out is a button, rendered after these.
     const links = computed(() => {
         const shop = { text: "Shop", to: "/" };
-        if (auth.role === "admin") return [shop, { text: "Dashboard", to: "/admin" }];
+        // The admin's Dashboard is a menu (Products, Orders, Users), not a single link.
+        if (auth.role === "admin")
+            return [shop, { text: "Dashboard", to: "/dashboard", menu: true }];
         if (auth.role === "shopper") return [shop, { text: "Cart", to: "/cart" }];
         return [shop, { text: "Log in", to: "/login" }, { text: "Register", to: "/register" }];
     });
@@ -81,18 +84,17 @@
                 </div>
                 <div class="offcanvas-body justify-content-md-end">
                     <div class="navbar-nav">
-                        <RouterLink
-                            v-for="link in links"
-                            :key="link.to"
-                            class="nav-link"
-                            :to="link.to"
-                            >{{ link.text
-                            }}<span
-                                v-if="link.to === '/cart' && cart.count > 0"
-                                class="cm-cart-count"
-                                >{{ cart.count }}</span
-                            ></RouterLink
-                        >
+                        <template v-for="link in links" :key="link.to">
+                            <DashboardMenu v-if="link.menu" />
+                            <RouterLink v-else class="nav-link" :to="link.to"
+                                >{{ link.text
+                                }}<span
+                                    v-if="link.to === '/cart' && cart.count > 0"
+                                    class="cm-cart-count"
+                                    >{{ cart.count }}</span
+                                ></RouterLink
+                            >
+                        </template>
                         <button
                             v-if="auth.isLoggedIn"
                             type="button"

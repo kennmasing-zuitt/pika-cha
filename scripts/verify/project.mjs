@@ -844,7 +844,7 @@ const flows = {
         },
     },
     "admin-products": {
-        about: "Admin Products dashboard against the local server (list, ECA-15; add product, ECA-14; edit product, ECA-16; deactivate / activate, ECA-17): admin API makes two active products and one archived product; /admin (seed admin) lists exactly GET /products/all (active and inactive, same order and count), each row's name, description, USD price and Active/Inactive chip equal the API, table with NAME/DESCRIPTION/PRICE/STATUS at 1440, cards without a header at 390, Description column gone at 800, no sideways scroll, surface and chip colours are theme tokens; seeded shopper on /admin lands on / and the API answers 403; a 403 from the page's own GET /products/all sends the user to /; ADD PRODUCT opens the pop-up (dialog roles, labels, scrim, focus in, Esc and x close, focus back), an empty name, an empty description and a price of -1 each show an error and send no POST /products, a valid product is sent with the price as a JSON number and shows the green saved banner and the new row (name, description, USD price equal the API), price 0 is accepted, the server's 400 and 403 texts for what the client blocks; EDIT on a row opens the same pop-up titled EDIT PRODUCT with the fields equal to GET /products/:id, an empty name, an empty description, -1 and abc each show an error and send no PATCH, Cancel and Esc after typing change nothing and focus returns to that row's EDIT, a valid change sends one PATCH /products/<id>/update with the price as a JSON number, shows the saved banner and the new row (equal to the API, same document, no reload), price 0 is accepted, the server's PATCH answers (200/400/401/403/404 texts), Actions column at 1440 and cards with EDIT at 390 (44px hit area, no sideways scroll); the row switch (role=switch, aria-checked, named Deactivate <name> / Activate <name>, 44x44, track and knob colours are tokens, Tab focus rim, Space and Enter) sits right of EDIT at 1440 and on the price line at 390; a click sends one PATCH /products/<id>/archive (200), the chip turns Inactive with the green hidden banner, no reload and no second GET /products/all, the API says isActive false, GET /products/active (admin and no token) and / lose the product; a click sends PATCH .../activate (200), the chip turns Active, the API, GET /products/active and / have it again with the same values; the server's archive/activate answers (200 first and repeated, 401, 403, 404 { error } vs { message }, 500 for a malformed id); a 403 from the switch sends the user to /; light and dark.",
+        about: "Admin Products dashboard against the local server (list, ECA-15; add product, ECA-14; edit product, ECA-16; deactivate / activate, ECA-17): admin API makes two active products and one archived product; /admin (seed admin) lists exactly GET /products/all (active and inactive, same order and count), each row's name, description, USD price and Active/Inactive chip equal the API, table with NAME/DESCRIPTION/PRICE/STATUS at 1440, cards without a header at 390, Description column gone at 800, no sideways scroll, surface and chip colours are theme tokens; seeded shopper on /admin lands on / and the API answers 403; a 403 from the page's own GET /products/all sends the user to /; ADD PRODUCT opens the pop-up (dialog roles, labels, scrim, focus in, Esc and x close, focus back), an empty name, an empty description and a price of -1 each show an error and send no POST /products, a valid product is sent with the price as a JSON number and shows the green saved banner and the new row (name, description, USD price equal the API), price 0 is refused in the form with the line Price must be more than 0. and no POST and by the server (400, ECA-34), the server's 400 and 403 texts for what the client blocks; EDIT on a row opens the same pop-up titled EDIT PRODUCT with the fields equal to GET /products/:id, an empty name, an empty description, -1 and abc each show an error and send no PATCH, Cancel and Esc after typing change nothing and focus returns to that row's EDIT, a valid change sends one PATCH /products/<id>/update with the price as a JSON number, shows the saved banner and the new row (equal to the API, same document, no reload), price 0 is refused in the form with no PATCH and by the server (400, ECA-34), the server's PATCH answers (200/400/401/403/404 texts), Actions column at 1440 and cards with EDIT at 390 (44px hit area, no sideways scroll); the row switch (role=switch, aria-checked, named Deactivate <name> / Activate <name>, 44x44, track and knob colours are tokens, Tab focus rim, Space and Enter) sits right of EDIT at 1440 and on the price line at 390; a click sends one PATCH /products/<id>/archive (200), the chip turns Inactive with the green hidden banner, no reload and no second GET /products/all, the API says isActive false, GET /products/active (admin and no token) and / lose the product; a click sends PATCH .../activate (200), the chip turns Active, the API, GET /products/active and / have it again with the same values; the server's archive/activate answers (200 first and repeated, 401, 403, 404 { error } vs { message }, 500 for a malformed id); a 403 from the switch sends the user to /; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -937,7 +937,8 @@ const flows = {
 
             try {
                 const a = await make("A", 1234.5);
-                const b = await make("B", 0);
+                // ECA-34S: the server refuses price 0, so the small-price product costs 0.5.
+                const b = await make("B", 0.5);
                 const c = await make("C", 99);
                 const archived = await call(
                     "PATCH",
@@ -1150,7 +1151,7 @@ const flows = {
                     );
                     const errorsBefore = page.consoleErrors.length;
                     const seen = net.responses.length;
-                    await open("/admin", ".cm-admin-table");
+                    await open("/dashboard", ".cm-admin-table");
                     await page.waitFor(".cm-admin-table tbody tr", 15000);
 
                     // AC1: exactly the API's list, active and inactive.
@@ -1197,7 +1198,7 @@ const flows = {
                         "every row's name, description, USD price and chip equal the API",
                         mismatches.length === 0,
                         mismatches[0] ??
-                            `${rows.length} rows match; ${a.product.name} ${usd.format(1234.5)}, ${b.product.name} ${usd.format(0)}`,
+                            `${rows.length} rows match; ${a.product.name} ${usd.format(1234.5)}, ${b.product.name} ${usd.format(0.5)}`,
                     );
                     check(
                         "the live products show Active and the archived one shows Inactive",
@@ -1495,7 +1496,19 @@ const flows = {
                             "price -1",
                             ["ECA-14 bad", "Shaded.", "-1"],
                             "product-price",
-                            "Price must be a number of 0 or more.",
+                            "Price must be more than 0.",
+                        ],
+                        [
+                            "price 0",
+                            ["ECA-14 bad", "Shaded.", "0"],
+                            "product-price",
+                            "Price must be more than 0.",
+                        ],
+                        [
+                            "price abc",
+                            ["ECA-14 bad", "Shaded.", "abc"],
+                            "product-price",
+                            "Price must be a number.",
                         ],
                     ];
                     for (const [label, values, id, text] of bad) {
@@ -1513,7 +1526,7 @@ const flows = {
                         );
                     }
                     check(
-                        "the three bad forms sent no POST /products (Network requests)",
+                        "the bad forms (empty name, empty description, -1, 0, abc) sent no POST /products (Network requests)",
                         posts().length === postsBefore,
                         `${posts().length - postsBefore} POST requests`,
                     );
@@ -1668,28 +1681,42 @@ const flows = {
                     );
                     screenshots.push(await shot(`admin-saved-${theme}-${width}`, { full: true }));
 
-                    // AC6: price 0 is allowed.
+                    // ECA-34 AC2 / AC10 / AC11: price 0 is refused in the form (no POST), and the server refuses it too.
                     const nameZ = `ECA-14 zero ${theme} ${width} ${mark}`;
                     await openForm();
+                    const zeroPostsBefore = posts().length;
                     await fillForm(nameZ, `ECA-14 free ${mark}`, "0");
                     await submitForm();
-                    await page.waitFor(".cm-saved", 10000);
-                    await sleep(500);
-                    const zeroBody = JSON.parse(posts().at(-1).postData);
-                    const zeroList = await json(await call("GET", "/products/all", admin.token));
-                    const zero = zeroList.find((p) => p.name === nameZ);
-                    if (zero) made.push(zero);
-                    const zeroRow = (await rowsFacts()).find((r) => r.name === nameZ);
+                    f = await formFacts();
                     check(
-                        "price 0: sent as the number 0, saved (201), API price 0, row shows $0.00, banner names it",
-                        zeroBody.price === 0 &&
-                            typeof zeroBody.price === "number" &&
-                            zero?.price === 0 &&
-                            zeroRow?.price === usd.format(0) &&
-                            (await page.run(
-                                `document.querySelector(".cm-saved").textContent.trim()`,
-                            )) === `${nameZ} saved.`,
-                        `${zeroBody.price} / ${zero?.price} / ${zeroRow?.price}`,
+                        'price 0: the form shows "Price must be more than 0." on the price field, stays open, sends no POST /products',
+                        f.errs.length === 1 &&
+                            f.errs[0] === "Price must be more than 0." &&
+                            f.invalid.join() === "product-price" &&
+                            posts().length === zeroPostsBefore &&
+                            (await page.run(`!!document.querySelector("[role=dialog]")`)),
+                        JSON.stringify({
+                            errs: f.errs,
+                            invalid: f.invalid,
+                            posts: posts().length - zeroPostsBefore,
+                        }),
+                    );
+                    screenshots.push(await shot(`admin-price-error-${theme}-${width}`));
+                    await closeWith("esc");
+                    const zeroApi = await call("POST", "/products", admin.token, {
+                        name: nameZ,
+                        description: `ECA-14 free ${mark}`,
+                        price: 0,
+                    });
+                    const zeroApiBody = await json(zeroApi);
+                    check(
+                        'API: POST /products with price 0 is 400 { error: "Price must be more than 0." } and makes no product',
+                        zeroApi.status === 400 &&
+                            zeroApiBody?.error === "Price must be more than 0." &&
+                            !(await json(await call("GET", "/products/all", admin.token))).some(
+                                (p) => p.name === nameZ,
+                            ),
+                        `${zeroApi.status} ${JSON.stringify(zeroApiBody)}`,
                     );
                     // ECA-16: EDIT opens the same pop-up in edit mode.
                     const nameE = `ECA-16 ${theme} ${width} ${mark}`;
@@ -1705,7 +1732,7 @@ const flows = {
                         madeE.status === 201 && !!productE._id,
                         `${madeE.status}`,
                     );
-                    await open("/admin", ".cm-admin-table");
+                    await open("/dashboard", ".cm-admin-table");
                     await page.waitFor(".cm-admin-table tbody tr", 15000);
                     await page.run(`window.__eca16 = "same document"`);
                     const patches = () =>
@@ -1780,13 +1807,19 @@ const flows = {
                             "price -1",
                             [nameE, "Shaded.", "-1"],
                             "product-price",
-                            "Price must be a number of 0 or more.",
+                            "Price must be more than 0.",
+                        ],
+                        [
+                            "price 0",
+                            [nameE, "Shaded.", "0"],
+                            "product-price",
+                            "Price must be more than 0.",
                         ],
                         [
                             "price abc",
                             [nameE, "Shaded.", "abc"],
                             "product-price",
-                            "Price must be a number of 0 or more.",
+                            "Price must be a number.",
                         ],
                     ];
                     for (const [label, vals, id, text] of badEdit) {
@@ -1804,7 +1837,7 @@ const flows = {
                         );
                     }
                     check(
-                        "the four bad edits sent no PATCH (Network requests)",
+                        "the five bad edits (empty name, empty description, -1, 0, abc) sent no PATCH (Network requests)",
                         patches().length === patchesBefore,
                         `${patches().length - patchesBefore} PATCH requests`,
                     );
@@ -1999,30 +2032,44 @@ const flows = {
                         );
                     }
 
-                    // AC5/AC6: price 0 is allowed on an edit too.
+                    // ECA-34 AC2 / AC10: price 0 is refused on an edit too (no PATCH), and the server refuses it.
                     const patchesBeforeZero = patches().length;
+                    const priceBeforeZero = (await apiOne(productE._id)).price;
                     await openEdit(nameN);
                     await fillForm(nameN, descN, "0");
                     await submitForm();
-                    await page.waitFor(".cm-saved", 10000);
-                    await sleep(500);
-                    const zeroEdit = patches().slice(patchesBeforeZero);
-                    const zeroEditBody = zeroEdit[0]?.postData
-                        ? JSON.parse(zeroEdit[0].postData)
-                        : null;
-                    now = await apiOne(productE._id);
-                    const zeroEditRow = (await rowsFacts()).find((r) => r.name === nameN);
+                    f = await formFacts();
                     check(
-                        "edit to price 0: one PATCH with the number 0, API price 0, row shows $0.00, banner names the product",
-                        zeroEdit.length === 1 &&
-                            zeroEditBody?.price === 0 &&
-                            typeof zeroEditBody?.price === "number" &&
-                            now.price === 0 &&
-                            zeroEditRow?.price === usd.format(0) &&
-                            (await page.run(
-                                `document.querySelector(".cm-saved").textContent.trim()`,
-                            )) === `${nameN} saved.`,
-                        `${zeroEditBody?.price} / ${now.price} / ${zeroEditRow?.price}`,
+                        'edit to price 0: the form shows "Price must be more than 0.", stays open, sends no PATCH',
+                        f.errs.length === 1 &&
+                            f.errs[0] === "Price must be more than 0." &&
+                            f.invalid.join() === "product-price" &&
+                            patches().length === patchesBeforeZero,
+                        JSON.stringify({
+                            errs: f.errs,
+                            invalid: f.invalid,
+                            patches: patches().length - patchesBeforeZero,
+                        }),
+                    );
+                    await closeWith("esc");
+                    const zeroEdit = await call(
+                        "PATCH",
+                        `/products/${productE._id}/update`,
+                        admin.token,
+                        {
+                            name: nameN,
+                            description: descN,
+                            price: 0,
+                        },
+                    );
+                    const zeroEditBody = await json(zeroEdit);
+                    now = await apiOne(productE._id);
+                    check(
+                        'API: PATCH /products/<id>/update with price 0 is 400 { error: "Price must be more than 0." } and the price is unchanged',
+                        zeroEdit.status === 400 &&
+                            zeroEditBody?.error === "Price must be more than 0." &&
+                            now.price === priceBeforeZero,
+                        `${zeroEdit.status} ${JSON.stringify(zeroEditBody)}; price ${now.price}`,
                     );
                     check(
                         "no console errors through the add and edit flow",
@@ -2092,6 +2139,13 @@ const flows = {
                     };
                     const clickSwitch = (name) =>
                         page.run(`(${rowFor(name)}).querySelector("[role=switch]").click()`);
+                    // ECA-34: turning a product off opens the reason dialog; its TURN OFF sends the PATCH.
+                    const confirmTurnOff = async () => {
+                        await page.waitFor(".cm-confirm[role=dialog]", 10000);
+                        await page.run(
+                            `document.querySelector(".cm-confirm .btn-primary").click()`,
+                        );
+                    };
                     const KEYS = {
                         Tab: { key: "Tab", code: "Tab", vk: 9 },
                         Space: { key: " ", code: "Space", vk: 32, text: " " },
@@ -2126,7 +2180,7 @@ const flows = {
                         return { status: res.status, list: await json(res) };
                     };
 
-                    await open("/admin", ".cm-admin-table");
+                    await open("/dashboard", ".cm-admin-table");
                     await page.waitFor(".cm-admin-table tbody tr", 15000);
                     await page.run(`window.__eca17 = "same document"`);
                     const reqs0 = toggleReqs().length;
@@ -2236,6 +2290,20 @@ const flows = {
 
                     // AC1/AC6: deactivate with a real click.
                     await clickSwitch(name17);
+                    await page.waitFor(".cm-confirm[role=dialog]", 10000);
+                    const asked = {
+                        title: await page.run(
+                            `document.querySelector(".cm-confirm h2").textContent.trim()`,
+                        ),
+                        sent: toggleReqs().length - reqs0,
+                    };
+                    check(
+                        "deactivate: the click opens the Turn off dialog first and sends no PATCH yet",
+                        asked.title.toUpperCase() === `TURN OFF ${name17}?`.toUpperCase() &&
+                            asked.sent === 0,
+                        JSON.stringify(asked),
+                    );
+                    await confirmTurnOff();
                     await waitChip(name17, "Inactive");
                     const off = await switchFacts(name17);
                     const offResp = toggleResps().slice(-1)[0];
@@ -2313,7 +2381,7 @@ const flows = {
                     );
 
                     // AC3/AC6: activate again with a real click (the page reloaded on navigate, so state comes from the server).
-                    await open("/admin", ".cm-admin-table");
+                    await open("/dashboard", ".cm-admin-table");
                     await page.waitFor(".cm-admin-table tbody tr", 15000);
                     await page.run(`window.__eca17 = "same document"`);
                     const reqs1 = toggleReqs().length;
@@ -2374,13 +2442,14 @@ const flows = {
                     await page.run(`(${rowFor(name17)}).querySelector("[role=switch]").focus()`);
                     const reqs2 = toggleReqs().length;
                     await press("Space");
+                    await confirmTurnOff();
                     await waitChip(name17, "Inactive");
                     await page.run(`(${rowFor(name17)}).querySelector("[role=switch]").focus()`);
                     await press("Enter");
                     await waitChip(name17, "Active");
                     const keyed = toggleReqs().slice(reqs2);
                     check(
-                        "keyboard: Space on the focused switch deactivates (PATCH /archive), Enter activates (PATCH /activate)",
+                        "keyboard: Space on the focused switch opens the dialog and TURN OFF deactivates (PATCH /archive), Enter activates (PATCH /activate)",
                         keyed.length === 2 &&
                             keyed[0].url.endsWith(`/${a.product._id}/archive`) &&
                             keyed[1].url.endsWith(`/${a.product._id}/activate`),
@@ -2394,11 +2463,12 @@ const flows = {
                     );
 
                     // AC6: a 403 from the toggle (token swapped to the shopper's) sends the user to / and changes nothing.
-                    await open("/admin", ".cm-admin-table");
+                    await open("/dashboard", ".cm-admin-table");
                     await page.waitFor(".cm-admin-table tbody tr", 15000);
                     const reqs3 = toggleReqs().length;
                     await page.run(`localStorage.setItem("token", ${q(shopper.token)})`);
                     await clickSwitch(name17);
+                    await confirmTurnOff();
                     await page
                         .until(
                             `location.pathname === "/" && !document.querySelector(".cm-admin")`,
@@ -2453,7 +2523,7 @@ const flows = {
                 await page.run(
                     `localStorage.clear(); localStorage.setItem("theme", "light"); localStorage.setItem("token", ${q(admin.token)})`,
                 );
-                await open("/admin", ".cm-admin-table");
+                await open("/dashboard", ".cm-admin-table");
                 const clickNav = (text) =>
                     page.run(
                         `[...document.querySelectorAll(".cm-nav .nav-link")].find((el) => el.textContent.trim() === ${q(text)}).click()`,
@@ -2463,7 +2533,10 @@ const flows = {
                 await page.waitFor(".cm-hero", 15000);
                 await page.run(`localStorage.setItem("token", ${q(shopper.token)})`);
                 const seen403 = net.responses.length;
-                await clickNav("Dashboard");
+                // The admin's Dashboard is a menu now: pick Products (a click on the link works at any width).
+                await page.run(
+                    `[...document.querySelectorAll(".cm-dash-link")].find((el) => el.textContent.trim() === "Products").click()`,
+                );
                 await page
                     .until(
                         `location.pathname === "/" && !document.querySelector(".cm-admin")`,
@@ -2924,8 +2997,891 @@ const flows = {
             }
         },
     },
+    dashboard: {
+        about: "Admin /dashboard (ECA-34) against the local server. Guards: the admin opens /dashboard (h1 Products) and /admin ends on /dashboard, a guest ends on /login, the seed shopper on / with no Dashboard link and GET /users/all answers 401 (no token) and 403 (shopper). Menu: at 1440 the nav item DASHBOARD with a caret opens a small menu (Products, Orders, Users; 44px rows, the current view marked), Esc closes it and returns the focus, a click outside closes it, picking a view goes to /dashboard?view=orders|users and closes it; at 390 the drawer lists DASHBOARD with Products, Orders, Users nested under it and a tap on Users closes it; no tabs on the page. Products: h1 PRODUCTS, table headers centred (and price and status cells at 1440), a price of 0 in ADD PRODUCT shows Price must be more than 0. and sends no POST. Turn off: the switch opens a dialog (Turn off <name>?, Out of stock chosen, Discontinued, Cancel, Turn off) that sends nothing until TURN OFF; Cancel and Esc leave the product on with the focus back on the switch; Discontinued sends { reason: discontinued } and the API, the product page tag and a shopper's cart row (CHECK OUT held) agree; the default sends out_of_stock; the API refuses another reason with 400. Orders: two fresh shoppers place orders through the API; /dashboard?view=orders groups them by e-mail, newest first, with date (14 Dec 2026), <name> × <n> lines and TOTAL equal to GET /orders/all-orders. Users: rows equal GET /users/all (ADMIN chip or SHOPPER + MAKE ADMIN, no password anywhere); MAKE ADMIN asks first (the dialog names the user), Cancel sends nothing, confirm with the PATCH held disables the buttons and a second click sends nothing, then one PATCH /users/<id>/set-as-admin (200), the chip turns ADMIN, the API says isAdmin true and the new admin reaches /dashboard; light and dark.",
+        async run(page, { width, state, shot }) {
+            const checks = [];
+            const screenshots = [];
+            const base = apiBase();
+            const net = await watchNetwork(state);
+            const at = (path) => new URL(path, BASE).href;
+            const q = (value) => JSON.stringify(value);
+            const json = (res) => res.json();
+            const phone = width < 768;
+            const mark = randomBytes(3).toString("hex");
+            const JSON_HEADERS = { "Content-Type": "application/json" };
+            const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+            const dateOf = new Intl.DateTimeFormat("en-GB", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+                timeZone: "UTC",
+            });
+            const call = (method, path, token, body) =>
+                fetch(`${base}${path}`, {
+                    method,
+                    headers: {
+                        ...JSON_HEADERS,
+                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                    body: body === undefined ? undefined : JSON.stringify(body),
+                });
+            const loginToken = async (credentials) => {
+                const res = await call("POST", "/users/login", undefined, credentials);
+                return { status: res.status, token: (await res.json()).access };
+            };
+            const admin = await loginToken(seedLogin("admin"));
+            const seedShopper = await loginToken(seedLogin("shopper"));
+            const made = [];
+            const make = async (letter, price) => {
+                const res = await call("POST", "/products", admin.token, {
+                    name: `ECA-34 ${letter} ${width} ${mark}`,
+                    description: `ECA-34 description ${letter} ${mark}`,
+                    price,
+                });
+                const product = await res.json();
+                made.push(product);
+                return product;
+            };
+            const register = async (label) => {
+                const credentials = {
+                    email: `verify-dash-${label}-${width}-${mark}@example.com`,
+                    password: randomBytes(6).toString("hex"),
+                };
+                const res = await call("POST", "/users/register", undefined, {
+                    firstName: "Verify",
+                    lastName: `Dash ${label} ${mark}`,
+                    mobileNo: "09123456789",
+                    ...credentials,
+                });
+                const { token } = await loginToken(credentials);
+                return { status: res.status, token, ...credentials };
+            };
+            // One order: add the lines, check out once, empty the cart (the server does not).
+            const order = async (token, lines) => {
+                for (const [product, quantity] of lines) {
+                    await call("POST", "/cart/add-to-cart", token, {
+                        productId: product._id,
+                        quantity,
+                        subtotal: Math.round(quantity * product.price * 100) / 100,
+                    });
+                }
+                const res = await call("POST", "/orders/checkout", token);
+                await call("PUT", "/cart/clear-cart", token);
+                return res.status;
+            };
+            const open = async (path, ready) => {
+                await page.navigate(at(path));
+                await page.waitFor(ready, 15000);
+                await settle(page);
+            };
+            const sessionAs = async (theme, token) => {
+                await page.navigate(BASE);
+                await page.run(
+                    `localStorage.clear(); localStorage.setItem("theme", ${q(theme)});` +
+                        (token ? ` localStorage.setItem("token", ${q(token)})` : ""),
+                );
+            };
+            const where = () => page.run(`location.pathname + location.search`);
+            const text = (selector) =>
+                page.run(`document.querySelector(${q(selector)})?.textContent.trim() ?? null`);
+            const tap = async (x, y) => {
+                await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+                for (const type of ["mousePressed", "mouseReleased"]) {
+                    await page.send("Input.dispatchMouseEvent", {
+                        type,
+                        x,
+                        y,
+                        button: "left",
+                        clickCount: 1,
+                    });
+                }
+                await sleep(150);
+            };
+            const rowFor = (name) =>
+                `[...document.querySelectorAll(".cm-admin-table tbody tr")].find((r) => r.querySelector(".cm-admin-name").textContent.trim() === ${q(name)})`;
+            const archives = () =>
+                net.requests.filter(
+                    (r) => r.method === "PATCH" && /\/products\/[^/]+\/archive$/.test(r.url),
+                );
+            const promotions = () =>
+                net.requests.filter(
+                    (r) => r.method === "PATCH" && /\/users\/[^/]+\/set-as-admin$/.test(r.url),
+                );
+            const dialog = () =>
+                page.run(`(() => {
+                    const d = document.querySelector(".cm-confirm[role=dialog]");
+                    if (!d) return null;
+                    const hit = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
+                    return {
+                        title: d.querySelector("h2").textContent.trim(),
+                        text: d.querySelector(".cm-confirm-text")?.textContent.trim() ?? null,
+                        modal: d.getAttribute("aria-modal"),
+                        labelled: document.getElementById(d.getAttribute("aria-labelledby"))?.textContent.trim() ?? null,
+                        radios: [...d.querySelectorAll(".cm-reason")].map((l) => [l.textContent.trim(), l.querySelector("input").checked]),
+                        buttons: [...d.querySelectorAll(".cm-modal-actions button")].map((b) => [b.textContent.trim(), b.disabled]),
+                        hits: [...d.querySelectorAll(".cm-reason, .cm-modal-actions button")].map(hit),
+                        focus: document.activeElement?.matches(".cm-reason input") ? "radio" : document.activeElement?.textContent.trim(),
+                        scrim: getComputedStyle(document.querySelector(".cm-modal-scrim")).backgroundColor,
+                        overflow: getComputedStyle(document.body).overflow,
+                        surface: getComputedStyle(d).backgroundColor,
+                        scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    };
+                })()`);
+            const waitDialog = () => page.waitFor(".cm-confirm[role=dialog]", 8000);
+            const waitNoDialog = () =>
+                page.until(
+                    `!document.querySelector(".cm-confirm[role=dialog]")`,
+                    "dialog to close",
+                    8000,
+                );
+            const pressEsc = () =>
+                page.run(
+                    `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`,
+                );
+            const noTabs = () =>
+                page.run(
+                    `!document.querySelector("main [role=tablist], main .nav-tabs, main .nav-pills")`,
+                );
+            const TOKENS = {
+                light: { surface: "#fbf9f4" },
+                dark: { surface: "#326e43" },
+            };
+            const rgb = (hex) =>
+                `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+            const errorsBefore = page.consoleErrors.length;
+
+            try {
+                // ---- Data: products, shoppers and orders through the API (the browser only reads and clicks).
+                const A = await make("A", 12.5);
+                const B = await make("B", 7);
+                const X = await make("X", 11);
+                const Y = await make("Y", 9);
+                const Z = await make("Z", 5);
+                const s1 = await register("s1");
+                const s2 = await register("s2");
+                const s3 = await register("s3");
+                const s0 = await register("s0");
+                checks.push({
+                    check: "API: five products (201) and four fresh shoppers (201) made",
+                    ok:
+                        [A, B, X, Y, Z].every((p) => p._id) &&
+                        [s0, s1, s2, s3].every((s) => s.status === 201 && s.token),
+                    detail: `${[s0, s1, s2, s3].map((s) => s.status).join("/")}`,
+                });
+                const codes = [
+                    await order(s1.token, [
+                        [A, 2],
+                        [B, 1],
+                    ]),
+                    await order(s1.token, [[B, 3]]),
+                    await order(s2.token, [[A, 1]]),
+                ];
+                checks.push({
+                    check: "API: three orders placed by two fresh shoppers (checkout 201 each)",
+                    ok: codes.every((c) => c === 201),
+                    detail: codes.join("/"),
+                });
+
+                // ---- API facts behind the screens.
+                const allOrdersRes = await call("GET", "/orders/all-orders", admin.token);
+                const allOrders = (await json(allOrdersRes)).orders ?? [];
+                checks.push({
+                    check: "API: GET /orders/all-orders as admin is 200 and every order carries `user` (an object with email, firstName, lastName, or null)",
+                    ok:
+                        allOrdersRes.status === 200 &&
+                        allOrders.length >= 3 &&
+                        allOrders.every(
+                            (o) =>
+                                "user" in o &&
+                                (o.user === null ||
+                                    ["email", "firstName", "lastName"].every((k) => k in o.user)),
+                        ),
+                    detail: `${allOrdersRes.status}, ${allOrders.length} orders`,
+                });
+                const usersNoToken = await call("GET", "/users/all");
+                const usersShopper = await call("GET", "/users/all", seedShopper.token);
+                const usersAdmin = await call("GET", "/users/all", admin.token);
+                const usersBody = await json(usersAdmin);
+                checks.push({
+                    check: "API: GET /users/all is 401 without a token, 403 for the seed shopper, 200 for the admin with no password anywhere",
+                    ok:
+                        usersNoToken.status === 401 &&
+                        usersShopper.status === 403 &&
+                        usersAdmin.status === 200 &&
+                        Array.isArray(usersBody.users) &&
+                        !JSON.stringify(usersBody).toLowerCase().includes("password"),
+                    detail: `${usersNoToken.status}/${usersShopper.status}/${usersAdmin.status}`,
+                });
+                const ordersShopper = await call("GET", "/orders/all-orders", seedShopper.token);
+                checks.push({
+                    check: "API: GET /orders/all-orders is 403 for the seed shopper",
+                    ok: ordersShopper.status === 403,
+                    detail: `${ordersShopper.status}`,
+                });
+                const zero = await call("POST", "/products", admin.token, {
+                    name: "n",
+                    description: "d",
+                    price: 0,
+                });
+                const zeroBody = await json(zero);
+                checks.push({
+                    check: 'API: POST /products with price 0 is 400 { error: "Price must be more than 0." }',
+                    ok: zero.status === 400 && zeroBody.error === "Price must be more than 0.",
+                    detail: `${zero.status} ${JSON.stringify(zeroBody)}`,
+                });
+                const badReason = await call("PATCH", `/products/${Z._id}/archive`, admin.token, {
+                    reason: "nope",
+                });
+                const zStill = await json(await call("GET", `/products/${Z._id}`));
+                checks.push({
+                    check: "API: PATCH /products/<id>/archive with reason nope is 400 and the product stays active",
+                    ok: badReason.status === 400 && zStill.isActive === true,
+                    detail: `${badReason.status}, isActive ${zStill.isActive}`,
+                });
+                const okReason = await call("PATCH", `/products/${Z._id}/archive`, admin.token, {
+                    reason: "discontinued",
+                });
+                const zOff = await json(await call("GET", `/products/${Z._id}`));
+                const zOn = await call("PATCH", `/products/${Z._id}/activate`, admin.token);
+                checks.push({
+                    check: "API: archive with reason discontinued is 200 (isActive false, unavailableReason discontinued), activate is 200",
+                    ok:
+                        okReason.status === 200 &&
+                        zOff.isActive === false &&
+                        zOff.unavailableReason === "discontinued" &&
+                        zOn.status === 200,
+                    detail: `${okReason.status}, ${zOff.isActive} ${zOff.unavailableReason}, ${zOn.status}`,
+                });
+
+                // The shopper s0 holds Y in the cart; Y is turned off in the browser below.
+                const s0Add = await call("POST", "/cart/add-to-cart", s0.token, {
+                    productId: Y._id,
+                    quantity: 1,
+                    subtotal: Y.price,
+                });
+                checks.push({
+                    check: "API: a fresh shopper put the product to be turned off (Y) in the cart (201)",
+                    ok: s0Add.status === 201,
+                    detail: `${s0Add.status}`,
+                });
+
+                for (const theme of ["light", "dark"]) {
+                    const check = (name, ok, detail) =>
+                        checks.push({ check: `${theme}: ${name}`, ok, detail });
+                    const snap = async (name, options) =>
+                        screenshots.push(
+                            await shot(`dashboard-${name}-${theme}-${width}`, options),
+                        );
+                    const want = TOKENS[theme];
+
+                    // ---- Guards (AC1).
+                    await sessionAs(theme, admin.token);
+                    await open("/dashboard", ".cm-admin-table");
+                    check(
+                        "admin on /dashboard: h1 PRODUCTS, no tabs, one primary action (ADD PRODUCT)",
+                        (await where()) === "/dashboard" &&
+                            (await text("main h1")).toUpperCase() === "PRODUCTS" &&
+                            (await noTabs()) &&
+                            (await page.run(
+                                `document.querySelectorAll("main .btn-primary").length`,
+                            )) === 1,
+                        `${await where()} ${await text("main h1")}`,
+                    );
+                    await open("/admin", ".cm-admin-table");
+                    check(
+                        "admin typing /admin ends on /dashboard",
+                        (await where()) === "/dashboard",
+                        await where(),
+                    );
+                    await sessionAs(theme);
+                    await page.navigate(at("/dashboard"));
+                    await page.waitFor("main form", 15000);
+                    check(
+                        "guest on /dashboard ends on /login",
+                        (await where()) === "/login",
+                        await where(),
+                    );
+                    await sessionAs(theme, seedShopper.token);
+                    await open("/dashboard", ".cm-hero");
+                    check(
+                        "seed shopper on /dashboard ends on / (catalog), no Dashboard item in the nav",
+                        (await where()) === "/" &&
+                            !(await page.run(
+                                `[...document.querySelectorAll(".cm-nav .navbar-nav > *")].some((el) => /dashboard/i.test(el.textContent))`,
+                            )),
+                        await where(),
+                    );
+
+                    // ---- Menu (AC8): dropdown at 1440, drawer list at 390.
+                    await sessionAs(theme, admin.token);
+                    await open("/dashboard", ".cm-admin-table");
+                    const linkFacts = () =>
+                        page.run(`[...document.querySelectorAll(".cm-dash-link")].map((a) => {
+                            const r = a.getBoundingClientRect();
+                            const cs = getComputedStyle(a);
+                            return { text: a.textContent.trim(), href: a.getAttribute("href"), current: a.getAttribute("aria-current"), h: Math.round(r.height), shown: cs.display !== "none" && r.width > 0, upper: cs.textTransform };
+                        })`);
+                    if (!phone) {
+                        const closed = await page.run(`(() => {
+                            const b = document.querySelector(".cm-dash-button");
+                            const r = b.getBoundingClientRect();
+                            return { label: b.textContent.trim(), expanded: b.getAttribute("aria-expanded"), h: Math.round(r.height), popShown: getComputedStyle(document.querySelector("#dashboard-menu")).display !== "none", plain: getComputedStyle(document.querySelector(".cm-dash-label")).display };
+                        })()`);
+                        check(
+                            "nav: DASHBOARD ▾ button (44px+), menu closed, the plain label hidden",
+                            closed.label === "Dashboard▾" &&
+                                closed.expanded === "false" &&
+                                closed.h >= 44 &&
+                                !closed.popShown &&
+                                closed.plain === "none",
+                            JSON.stringify(closed),
+                        );
+                        await page.run(
+                            `document.querySelector(".cm-dash-button").focus(); document.querySelector(".cm-dash-button").click()`,
+                        );
+                        await sleep(200);
+                        const links = await linkFacts();
+                        check(
+                            "the menu opens with Products, Orders, Users (44px+ rows, label type), Products current",
+                            (await page.run(
+                                `document.querySelector(".cm-dash-button").getAttribute("aria-expanded")`,
+                            )) === "true" &&
+                                links.map((l) => l.text).join() === "Products,Orders,Users" &&
+                                links.every(
+                                    (l) => l.shown && l.h >= 44 && l.upper === "uppercase",
+                                ) &&
+                                links.map((l) => l.current).join() === "page,,",
+                            JSON.stringify(links),
+                        );
+                        await snap("menu");
+                        await pressEsc();
+                        await sleep(150);
+                        check(
+                            "Esc closes the menu and the focus is back on the DASHBOARD button",
+                            (await page.run(
+                                `document.querySelector(".cm-dash-button").getAttribute("aria-expanded")`,
+                            )) === "false" &&
+                                (await page.run(
+                                    `document.activeElement.classList.contains("cm-dash-button")`,
+                                )),
+                        );
+                        await page.run(`document.querySelector(".cm-dash-button").click()`);
+                        await sleep(150);
+                        await tap(4, 600);
+                        check(
+                            "a click outside closes the menu",
+                            (await page.run(
+                                `document.querySelector(".cm-dash-button").getAttribute("aria-expanded")`,
+                            )) === "false",
+                        );
+                    } else {
+                        await page.run(`document.querySelector(".navbar-toggler").click()`);
+                        await page.waitFor("#main-nav.show", 5000);
+                        await sleep(450);
+                        const links = await linkFacts();
+                        const label = await page.run(
+                            `(() => { const l = document.querySelector(".cm-dash-label"); const r = l.getBoundingClientRect(); return { text: l.textContent.trim(), shown: getComputedStyle(l).display !== "none" && r.width > 0, buttonShown: getComputedStyle(document.querySelector(".cm-dash-button")).display !== "none" }; })()`,
+                        );
+                        check(
+                            "drawer: DASHBOARD is a plain label with Products, Orders, Users always shown under it (44px+ rows), no toggle button",
+                            label.text === "Dashboard" &&
+                                label.shown &&
+                                !label.buttonShown &&
+                                links.map((l) => l.text).join() === "Products,Orders,Users" &&
+                                links.every(
+                                    (l) => l.shown && l.h >= 44 && l.upper === "uppercase",
+                                ) &&
+                                links.map((l) => l.current).join() === "page,,",
+                            JSON.stringify({ label, links }),
+                        );
+                        await snap("drawer");
+                        await page.run(
+                            `[...document.querySelectorAll(".cm-dash-link")].find((a) => a.textContent.trim() === "Users").click()`,
+                        );
+                        await page.until(
+                            `location.search === "?view=users"`,
+                            "Users to open",
+                            8000,
+                        );
+                        await page.until(
+                            `!document.querySelector("#main-nav.show")`,
+                            "the drawer to close",
+                            8000,
+                        );
+                        check(
+                            "a tap on Users goes to /dashboard?view=users and closes the drawer",
+                            (await where()) === "/dashboard?view=users",
+                            await where(),
+                        );
+                    }
+
+                    // ---- Products view (AC8): centred headers; price error (AC2, AC11).
+                    await open("/dashboard", ".cm-admin-table tbody tr");
+                    if (!phone) {
+                        const align = await page.run(`({
+                            th: [...document.querySelectorAll(".cm-admin-table thead th")].map((th) => getComputedStyle(th).textAlign),
+                            price: getComputedStyle(document.querySelector(".cm-admin-price")).textAlign,
+                            status: getComputedStyle(document.querySelector(".cm-admin-status")).textAlign,
+                            name: getComputedStyle(document.querySelector(".cm-admin-name")).textAlign,
+                        })`);
+                        check(
+                            "table: every header is centred, price and status cells are centred, the name cell keeps its alignment",
+                            align.th.length >= 4 &&
+                                align.th.every((a) => a === "center") &&
+                                align.price === "center" &&
+                                align.status === "center" &&
+                                align.name !== "center",
+                            JSON.stringify(align),
+                        );
+                    }
+                    await snap("products", { full: true });
+                    const postsBefore = net.requests.filter(
+                        (r) => r.method === "POST" && r.url === `${base}/products`,
+                    ).length;
+                    await page.run(
+                        `(() => { const b = [...document.querySelectorAll("main .cm-admin-head button")].find((x) => /add product/i.test(x.textContent)); b.focus(); b.click(); })()`,
+                    );
+                    await page.waitFor("[role=dialog]", 5000);
+                    await page.run(`(() => {
+                        const set = (id, value) => { const el = document.querySelector(id); el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); };
+                        set("#product-name", "ECA-34 price");
+                        set("#product-description", "Price check.");
+                        set("#product-price", "0");
+                        document.querySelector("[role=dialog] button[type=submit]").click();
+                    })()`);
+                    await sleep(500);
+                    const priceErr = await page.run(`({
+                        errs: [...document.querySelectorAll("[role=dialog] .cm-field-error")].map((e) => e.textContent.trim()),
+                        invalid: [...document.querySelectorAll("[role=dialog] [aria-invalid=true]")].map((e) => e.id),
+                        color: getComputedStyle(document.querySelector("[role=dialog] .cm-field-error")).color,
+                    })`);
+                    check(
+                        'ADD PRODUCT with price 0: "Price must be more than 0." under the price field, no POST /products',
+                        priceErr.errs.join() === "Price must be more than 0." &&
+                            priceErr.invalid.join() === "product-price" &&
+                            net.requests.filter(
+                                (r) => r.method === "POST" && r.url === `${base}/products`,
+                            ).length === postsBefore,
+                        JSON.stringify(priceErr),
+                    );
+                    await snap("price-error");
+                    await pressEsc();
+                    await waitNoDialog().catch(() => {});
+
+                    // ---- Turn off (AC5, AC7): mutations once, in the light run; the dark run only looks at the dialog.
+                    const clickSwitch = (name) =>
+                        page.run(
+                            `(() => { const s = (${rowFor(name)}).querySelector("[role=switch]"); s.focus(); s.click(); })()`,
+                        );
+                    const switchOn = (name) =>
+                        page.run(
+                            `(${rowFor(name)}).querySelector("[role=switch]").getAttribute("aria-checked")`,
+                        );
+                    const focusIsSwitch = (name) =>
+                        page.run(
+                            `document.activeElement === (${rowFor(name)}).querySelector("[role=switch]")`,
+                        );
+                    await open("/dashboard", ".cm-admin-table tbody tr");
+                    // The dark run looks at Z (still on): X was turned off in the light run.
+                    const dlgProduct = theme === "light" ? X : Z;
+                    const sentBefore = archives().length;
+                    await clickSwitch(dlgProduct.name);
+                    await waitDialog();
+                    await sleep(250);
+                    const ask = await dialog();
+                    check(
+                        `turn off: the switch opens a modal "Turn off ${dlgProduct.name}?" with Out of stock chosen, Discontinued, Cancel, Turn off; focus inside, page locked`,
+                        ask.title.toUpperCase() === `TURN OFF ${dlgProduct.name}?`.toUpperCase() &&
+                            ask.modal === "true" &&
+                            ask.labelled === ask.title &&
+                            JSON.stringify(ask.radios) ===
+                                JSON.stringify([
+                                    ["Out of stock", true],
+                                    ["Discontinued", false],
+                                ]) &&
+                            JSON.stringify(ask.buttons.map((b) => b[0].toUpperCase())) ===
+                                JSON.stringify(["CANCEL", "TURN OFF"]) &&
+                            ask.focus === "radio" &&
+                            ask.overflow === "hidden" &&
+                            ask.surface === rgb(want.surface) &&
+                            ask.hits.every(([w, h]) => w >= 44 && h >= 44) &&
+                            ask.scroll <= 0 &&
+                            archives().length === sentBefore,
+                        JSON.stringify(ask),
+                    );
+                    await snap("turn-off");
+                    // Cancel and Esc: nothing sent, product stays on, focus back on the switch.
+                    await page.run(`document.querySelector(".cm-confirm .btn-secondary").click()`);
+                    await waitNoDialog();
+                    await sleep(150);
+                    check(
+                        "Cancel closes the dialog: no PATCH, the switch is still on, the focus is back on it",
+                        archives().length === sentBefore &&
+                            (await switchOn(dlgProduct.name)) === "true" &&
+                            (await focusIsSwitch(dlgProduct.name)),
+                    );
+                    await clickSwitch(dlgProduct.name);
+                    await waitDialog();
+                    await sleep(150);
+                    await pressEsc();
+                    await waitNoDialog();
+                    await sleep(150);
+                    check(
+                        "Esc closes the dialog: no PATCH, the switch is still on, the focus is back on it",
+                        archives().length === sentBefore &&
+                            (await switchOn(dlgProduct.name)) === "true" &&
+                            (await focusIsSwitch(dlgProduct.name)),
+                    );
+
+                    if (theme === "light") {
+                        // Discontinued on X.
+                        await clickSwitch(X.name);
+                        await waitDialog();
+                        await page.run(
+                            `document.querySelectorAll(".cm-confirm .cm-reason input")[1].click()`,
+                        );
+                        await sleep(100);
+                        await page.run(
+                            `document.querySelector(".cm-confirm .btn-primary").click()`,
+                        );
+                        await waitNoDialog();
+                        await page.until(
+                            `(${rowFor(X.name)}).querySelector(".cm-chip").textContent.trim() === "Inactive"`,
+                            "X to turn Inactive",
+                            8000,
+                        );
+                        const sentX = archives().slice(sentBefore);
+                        const xApi = await json(await call("GET", `/products/${X._id}`));
+                        check(
+                            "TURN OFF with Discontinued: one PATCH /archive with body { reason: discontinued }, chip Inactive, API isActive false and unavailableReason discontinued",
+                            sentX.length === 1 &&
+                                sentX[0].url.endsWith(`/products/${X._id}/archive`) &&
+                                JSON.stringify(JSON.parse(sentX[0].postData)) ===
+                                    '{"reason":"discontinued"}' &&
+                                xApi.isActive === false &&
+                                xApi.unavailableReason === "discontinued",
+                            `${sentX.length} PATCH ${sentX[0]?.postData}; API ${xApi.isActive} ${xApi.unavailableReason}`,
+                        );
+                        // The tag is for guests and shoppers (an admin sees the page without it): look as a guest.
+                        await sessionAs(theme);
+                        await open(`/products/${X._id}`, "main h1");
+                        check(
+                            'the product page of X shows the tag "Discontinued"',
+                            (await text("main .cm-tag")) === "Discontinued",
+                            await text("main .cm-tag"),
+                        );
+                        // Default (Out of stock) on Y, which s0 holds in the cart.
+                        await sessionAs(theme, admin.token);
+                        await open("/dashboard", ".cm-admin-table tbody tr");
+                        const sentY0 = archives().length;
+                        await clickSwitch(Y.name);
+                        await waitDialog();
+                        await page.run(
+                            `document.querySelector(".cm-confirm .btn-primary").click()`,
+                        );
+                        await waitNoDialog();
+                        await page.until(
+                            `(${rowFor(Y.name)}).querySelector(".cm-chip").textContent.trim() === "Inactive"`,
+                            "Y to turn Inactive",
+                            8000,
+                        );
+                        const sentY = archives().slice(sentY0);
+                        const yApi = await json(await call("GET", `/products/${Y._id}`));
+                        check(
+                            "TURN OFF with the default: one PATCH /archive with body { reason: out_of_stock }, API isActive false and unavailableReason out_of_stock",
+                            sentY.length === 1 &&
+                                JSON.stringify(JSON.parse(sentY[0].postData)) ===
+                                    '{"reason":"out_of_stock"}' &&
+                                yApi.isActive === false &&
+                                yApi.unavailableReason === "out_of_stock",
+                            `${sentY.length} PATCH ${sentY[0]?.postData}; API ${yApi.isActive} ${yApi.unavailableReason}`,
+                        );
+                        await sessionAs(theme, s0.token);
+                        await open(`/products/${Y._id}`, "main h1");
+                        check(
+                            'the product page of Y shows the tag "Out of stock"',
+                            (await text("main .cm-tag")) === "Out of stock",
+                            await text("main .cm-tag"),
+                        );
+                        // The shopper's cart shows it and holds CHECK OUT.
+                        await sessionAs(theme, s0.token);
+                        await open("/cart", ".cm-cart-checkout");
+                        const cart = await page.run(`({
+                            tag: document.querySelector("main .cm-tag")?.textContent.trim() ?? null,
+                            held: document.querySelector(".cm-cart-checkout").disabled,
+                            line: document.querySelector(".cm-cart-blocked")?.textContent.trim() ?? null,
+                        })`);
+                        check(
+                            'the shopper\'s cart row shows the tag "Out of stock" and CHECK OUT is held with "Remove unavailable items to check out."',
+                            cart.tag === "Out of stock" &&
+                                cart.held === true &&
+                                cart.line === "Remove unavailable items to check out.",
+                            JSON.stringify(cart),
+                        );
+                        await snap("cart-tag", { full: true });
+                        await sessionAs(theme, admin.token);
+                    }
+
+                    // ---- Orders (AC3): grouped by e-mail, newest first, equal to the API.
+                    const freshOrders = (
+                        await json(await call("GET", "/orders/all-orders", admin.token))
+                    ).orders;
+                    const products = await json(await call("GET", "/products/all", admin.token));
+                    const nameOfProduct = new Map(products.map((p) => [p._id, p.name]));
+                    const groups = new Map();
+                    for (const o of freshOrders) {
+                        const key = o.user?.email ?? "Unknown user";
+                        if (!groups.has(key)) {
+                            groups.set(key, {
+                                email: key,
+                                name: o.user ? `${o.user.firstName} ${o.user.lastName}`.trim() : "",
+                                orders: [],
+                                newest: 0,
+                            });
+                        }
+                        const g = groups.get(key);
+                        const when = new Date(o.orderedOn).getTime();
+                        g.newest = Math.max(g.newest, when);
+                        g.orders.push({
+                            when,
+                            date: dateOf.format(new Date(o.orderedOn)),
+                            items: o.productsOrdered.map(
+                                (i) =>
+                                    `${nameOfProduct.get(i.productId) ?? "Couldn't load this item"} × ${i.quantity}`,
+                            ),
+                            total: usd.format(o.totalPrice),
+                        });
+                    }
+                    const expected = [...groups.values()]
+                        .sort((a, b) => b.newest - a.newest)
+                        .map((g) => ({
+                            email: g.email,
+                            name: g.name,
+                            orders: g.orders
+                                .sort((a, b) => b.when - a.when)
+                                .map(({ date, items, total }) => ({ date, items, total })),
+                        }));
+                    await open("/dashboard?view=orders", ".cm-order-group");
+                    const shown =
+                        await page.run(`[...document.querySelectorAll(".cm-order-group")].map((g) => ({
+                        email: g.querySelector(".cm-order-email").textContent.trim(),
+                        name: g.querySelector(".cm-order-name")?.textContent.trim() ?? "",
+                        orders: [...g.querySelectorAll(".cm-order")].map((o) => ({
+                            date: o.querySelector(".cm-order-date").textContent.trim(),
+                            items: [...o.querySelectorAll("li")].map((li) => li.textContent.trim()),
+                            total: o.querySelector(".cm-order-amount").textContent.trim(),
+                        })),
+                    }))`);
+                    check(
+                        "Orders: h1 ORDERS, one card per e-mail newest first, each order's date (14 Dec 2026 style), `<name> × <n>` lines and total equal GET /orders/all-orders",
+                        (await text("main h1")).toUpperCase() === "ORDERS" &&
+                            JSON.stringify(shown) === JSON.stringify(expected) &&
+                            expected.length >= 2,
+                        JSON.stringify(shown).slice(0, 400),
+                    );
+                    const mine = shown.filter((g) => g.email === s1.email || g.email === s2.email);
+                    check(
+                        "Orders: the two fresh shoppers show 2 orders and 1 order, the newest of them first",
+                        mine.length === 2 &&
+                            mine.find((g) => g.email === s1.email)?.orders.length === 2 &&
+                            mine.find((g) => g.email === s2.email)?.orders.length === 1 &&
+                            mine[0].email === s2.email,
+                        JSON.stringify(mine.map((g) => [g.email, g.orders.length])),
+                    );
+                    const orderFacts = await page.run(`(() => {
+                        const label = document.querySelector(".cm-order .label");
+                        const card = document.querySelector(".cm-order-group");
+                        return {
+                            label: label.textContent.trim(),
+                            labelCase: getComputedStyle(label).textTransform,
+                            cardBg: getComputedStyle(card).backgroundColor,
+                            tabs: !!document.querySelector("main [role=tablist]"),
+                            table: !!document.querySelector("main table, main th"),
+                            scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                        };
+                    })()`);
+                    check(
+                        "Orders: headerless cards on the Surface colour, TOTAL label, no table, no tabs, no sideways scroll",
+                        orderFacts.label === "Total" &&
+                            orderFacts.labelCase === "uppercase" &&
+                            orderFacts.cardBg === rgb(want.surface) &&
+                            !orderFacts.tabs &&
+                            !orderFacts.table &&
+                            orderFacts.scroll <= 0,
+                        JSON.stringify(orderFacts),
+                    );
+                    await snap("orders", { full: true });
+
+                    // ---- Users (AC6): equal to the API, no password anywhere.
+                    const apiUsers = (await json(await call("GET", "/users/all", admin.token)))
+                        .users;
+                    await open("/dashboard?view=users", ".cm-user");
+                    const rows =
+                        await page.run(`[...document.querySelectorAll(".cm-user")].map((r) => ({
+                        name: r.querySelector("h2").textContent.trim(),
+                        email: r.querySelector(".cm-user-email").textContent.trim(),
+                        admin: !!r.querySelector(".cm-chip-admin"),
+                        chip: r.querySelector(".cm-chip-admin")?.textContent.trim() ?? null,
+                        shopper: r.querySelector(".cm-user-shopper")?.textContent.trim() ?? null,
+                        button: r.querySelector(".cm-user-make")?.textContent.trim() ?? null,
+                    }))`);
+                    const wantRows = apiUsers.map((u) => ({
+                        name: `${u.firstName} ${u.lastName}`.trim(),
+                        email: u.email,
+                        admin: u.isAdmin === true,
+                        chip: u.isAdmin ? "Admin" : null,
+                        shopper: u.isAdmin ? null : "Shopper",
+                        button: u.isAdmin ? null : "Make admin",
+                    }));
+                    check(
+                        "Users: h1 USERS and one row per GET /users/all user, in order: name, e-mail, ADMIN chip for admins, SHOPPER + MAKE ADMIN for the rest",
+                        (await text("main h1")).toUpperCase() === "USERS" &&
+                            JSON.stringify(rows) === JSON.stringify(wantRows) &&
+                            rows.length >= 4,
+                        `${rows.length} rows (API ${apiUsers.length})`,
+                    );
+                    const usersFacts = await page.run(`({
+                        password: document.body.innerText.toLowerCase().includes("password"),
+                        table: !!document.querySelector("main table, main th"),
+                        tabs: !!document.querySelector("main [role=tablist]"),
+                        hits: [...document.querySelectorAll(".cm-user-make")].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }),
+                        scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    })`);
+                    check(
+                        "Users: no password text on the page, headerless cards (no table), no tabs, MAKE ADMIN buttons 44px+, no sideways scroll",
+                        !usersFacts.password &&
+                            !usersFacts.table &&
+                            !usersFacts.tabs &&
+                            usersFacts.hits.every(([w, h]) => w >= 44 && h >= 44) &&
+                            usersFacts.scroll <= 0,
+                        JSON.stringify(usersFacts),
+                    );
+                    await snap("users", { full: true });
+
+                    // ---- Make admin (AC4): ask first; the real promotion runs once, in the light run (the dark run looks at s2).
+                    const whom = theme === "light" ? s3 : s2;
+                    const rowOfS3 = `[...document.querySelectorAll(".cm-user")].find((r) => r.querySelector(".cm-user-email").textContent.trim() === ${q(whom.email)})`;
+                    const nameS3 = `Verify Dash ${theme === "light" ? "s3" : "s2"} ${mark}`;
+                    const clickMake = () =>
+                        page.run(
+                            `(() => { const b = (${rowOfS3}).querySelector(".cm-user-make"); b.focus(); b.click(); })()`,
+                        );
+                    const promoBefore = promotions().length;
+                    await clickMake();
+                    await waitDialog();
+                    await sleep(250);
+                    const mk = await dialog();
+                    check(
+                        `Make admin: the dialog names the user ("Make ${nameS3} an admin?"), says the e-mail gets full access, has Cancel and Make admin; nothing sent yet`,
+                        mk.title.toUpperCase() === `MAKE ${nameS3} AN ADMIN?`.toUpperCase() &&
+                            mk.text ===
+                                `${whom.email} gets full access to the dashboard. This can't be undone here.` &&
+                            JSON.stringify(mk.buttons.map((b) => b[0].toUpperCase())) ===
+                                JSON.stringify(["CANCEL", "MAKE ADMIN"]) &&
+                            mk.focus === "Cancel" &&
+                            mk.modal === "true" &&
+                            mk.hits.every(([w, h]) => w >= 44 && h >= 44) &&
+                            promotions().length === promoBefore,
+                        JSON.stringify(mk),
+                    );
+                    await snap("make-admin");
+                    await page.run(`document.querySelector(".cm-confirm .btn-secondary").click()`);
+                    await waitNoDialog();
+                    await sleep(150);
+                    check(
+                        "Make admin: Cancel closes it, sends no PATCH, the row is still a shopper and the focus is back on MAKE ADMIN",
+                        promotions().length === promoBefore &&
+                            (await page.run(`!!(${rowOfS3}).querySelector(".cm-user-make")`)) &&
+                            (await page.run(
+                                `document.activeElement === (${rowOfS3}).querySelector(".cm-user-make")`,
+                            )),
+                    );
+
+                    if (theme === "light") {
+                        await clickMake();
+                        await waitDialog();
+                        const pauser = await pausePatches(state, `${base}/users/*`);
+                        try {
+                            pauser.hold();
+                            await page.run(
+                                `document.querySelector(".cm-confirm .btn-primary").click()`,
+                            );
+                            await pauser.paused();
+                            const busy = await dialog();
+                            await page.run(
+                                `document.querySelector(".cm-confirm .btn-primary").click()`,
+                            );
+                            await pressEsc();
+                            await sleep(300);
+                            check(
+                                "Make admin with the PATCH held: both dialog buttons are disabled, a second click and Esc do nothing, one request only",
+                                busy.buttons.every((b) => b[1] === true) &&
+                                    (await dialog()) !== null &&
+                                    promotions().length === promoBefore + 1,
+                                `${JSON.stringify(busy.buttons)}; ${promotions().length - promoBefore} PATCH`,
+                            );
+                            pauser.release();
+                        } finally {
+                            pauser.close();
+                        }
+                        await waitNoDialog();
+                        await page.until(
+                            `!!(${rowOfS3}).querySelector(".cm-chip-admin")`,
+                            "the row to show the ADMIN chip",
+                            8000,
+                        );
+                        const sentS = promotions().slice(promoBefore);
+                        const s3Api = (
+                            await json(await call("GET", "/users/all", admin.token))
+                        ).users.find((u) => u.email === s3.email);
+                        check(
+                            "Make admin: exactly one PATCH /users/<id>/set-as-admin, no body needed, row shows the ADMIN chip (SHOPPER and MAKE ADMIN gone), API isAdmin true",
+                            sentS.length === 1 &&
+                                sentS[0].url === `${base}/users/${s3Api?._id}/set-as-admin` &&
+                                s3Api?.isAdmin === true &&
+                                (await page.run(
+                                    `!(${rowOfS3}).querySelector(".cm-user-make, .cm-user-shopper")`,
+                                )),
+                            `${sentS.length} PATCH; API isAdmin ${s3Api?.isAdmin}`,
+                        );
+                        // The old token was signed before the promotion (no isAdmin in it): log in again.
+                        const s3Old = await call("GET", "/users/all", s3.token);
+                        const s3New = await loginToken({ email: s3.email, password: s3.password });
+                        const s3Users = await call("GET", "/users/all", s3New.token);
+                        await sessionAs(theme, s3New.token);
+                        await open("/dashboard", ".cm-admin-table");
+                        check(
+                            "the promoted user logs in again: GET /users/all is 200 and /dashboard opens (h1 PRODUCTS); the older token is still a shopper's (403)",
+                            s3Users.status === 200 &&
+                                s3Old.status === 403 &&
+                                (await where()) === "/dashboard" &&
+                                (await text("main h1")).toUpperCase() === "PRODUCTS",
+                            `new ${s3Users.status}, old ${s3Old.status}, ${await where()}`,
+                        );
+                        await sessionAs(theme, admin.token);
+                    }
+                }
+
+                const errors = page.consoleErrors.slice(errorsBefore);
+                checks.push({
+                    check: "no console errors through the dashboard flow",
+                    ok: errors.length === 0,
+                    detail: errors.slice(0, 3).join(" | ") || "none",
+                });
+                return { width, ok: checks.every((x) => x.ok), checks, screenshots };
+            } finally {
+                for (const product of made) {
+                    if (product?._id)
+                        await call("PATCH", `/products/${product._id}/archive`, admin.token);
+                }
+                net.close();
+                await page.run(`localStorage.clear()`).catch(() => {});
+            }
+        },
+    },
     login: {
-        about: "Log in against the local server: guest page and nav, empty submit (no request), wrong password 401 and unknown email 404 (same banner, no token), seeded shopper -> / and seeded admin -> /admin (token, server role), reload keeps the session, Log out -> /login with the guest nav, /admin guards, after-register notice (exact text, ECA-31), logged-in shopper and admin on /login and /register land on / and /admin with the token kept, guests still open both, nav and footer per role, layout facts; light and dark.",
+        about: "Log in against the local server: guest page and nav, empty submit (no request), wrong password 401 and unknown email 404 (same banner, no token), seeded shopper -> / and seeded admin -> /dashboard (token, server role), reload keeps the session, Log out -> /login with the guest nav, /dashboard and /admin guards (the admin typing /admin ends on /dashboard), after-register notice (exact text, ECA-31), logged-in shopper and admin on /login and /register land on / and /dashboard with the token kept, guests still open both, nav and footer per role, layout facts; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -2952,10 +3908,11 @@ const flows = {
             const location = () => page.run(`location.pathname + location.search`);
             const token = () => page.run(`localStorage.getItem("token")`);
             const navList = () =>
-                page.run(`[...document.querySelectorAll(".cm-nav .navbar-nav > *")].map((el) => [
-                    el.textContent.trim(),
-                    el.getAttribute("href"),
-                ])`);
+                page.run(`[...document.querySelectorAll(".cm-nav .navbar-nav > *")].map((el) =>
+                    el.classList.contains("cm-dash")
+                        ? ["Dashboard", el.querySelector(".cm-dash-link").getAttribute("href")]
+                        : [el.textContent.trim(), el.getAttribute("href")],
+                )`);
             const submit = async () => {
                 await page.run(`document.querySelector("main form button[type=submit]").click()`);
                 await sleep(400);
@@ -3009,7 +3966,7 @@ const flows = {
             ];
             const ADMIN = [
                 ["Shop", "/"],
-                ["Dashboard", "/admin"],
+                ["Dashboard", "/dashboard"],
                 ["Log out", null],
             ];
             const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -3389,8 +4346,9 @@ const flows = {
                     const admin = seedLogin("admin");
                     await signIn("admin");
                     check(
-                        "admin lands on /admin with h1 Products",
-                        (await location()) === "/admin" && (await text("main h1")) === "Products",
+                        "admin lands on /dashboard with h1 Products",
+                        (await location()) === "/dashboard" &&
+                            (await text("main h1")) === "Products",
                         `${await location()} ${await text("main h1")}`,
                     );
                     const adminMe = await serverSays();
@@ -3408,13 +4366,21 @@ const flows = {
                     );
                     await snap("admin");
                     const adminToken = await token();
-                    await open("/admin");
+                    await open("/dashboard");
                     check(
-                        "reload on /admin: stays, same token, admin nav",
-                        (await location()) === "/admin" &&
+                        "reload on /dashboard: stays, same token, admin nav",
+                        (await location()) === "/dashboard" &&
                             (await token()) === adminToken &&
                             same(await navList(), ADMIN) &&
                             (await text("main h1")) === "Products",
+                    );
+                    // ECA-34 AC1: /admin is a redirect to /dashboard for the admin.
+                    await open("/admin");
+                    check(
+                        "admin typing /admin ends on /dashboard (h1 Products)",
+                        (await location()) === "/dashboard" &&
+                            (await text("main h1")) === "Products",
+                        `${await location()} ${await text("main h1")}`,
                     );
                     await logOut();
                     check(
@@ -3492,8 +4458,8 @@ const flows = {
                     for (const path of ["/login", "/register"]) {
                         await open(path);
                         check(
-                            `admin on ${path} lands on /admin (h1 Products), same token, admin nav`,
-                            (await location()) === "/admin" &&
+                            `admin on ${path} lands on /dashboard (h1 Products), same token, admin nav`,
+                            (await location()) === "/dashboard" &&
                                 (await text("main h1")) === "Products" &&
                                 (await token()) === adminKept &&
                                 same(await navList(), ADMIN),
@@ -3809,7 +4775,7 @@ const flows = {
         },
     },
     nav: {
-        about: "Mobile nav (ECA-33). 390: the bar is 64px with the brand at the left, a cart icon + count (shoppers only, equals GET /cart/get-cart totalQuantity, no pill at 0) and the 44x44 menu button at (326,10); no link text and no theme switch in the bar; guests and admins get the menu button only; same bar on /, /cart, /login, /admin and /nope. The menu button opens a 310px full-height drawer from the right with a 40% Primary Deep backdrop, focus inside, body scroll locked; the drawer's close button has the same rect as the menu button; links SHOP / CART / LOG OUT (shopper), SHOP / DASHBOARD / LOG OUT (admin), SHOP / LOG IN / REGISTER (guest) at x=108, 80px pitch, theme switch 44x44 at x=104; a real tap outside, Escape and the close button each close it, remove the backdrop, unlock the body and return focus to the menu button; a link tap and Log out close it by route change. 1440: no menu button or cart icon visible, the drawer element is static, the theme switch is the rightmost 44x44 item; light and dark.",
+        about: "Mobile nav (ECA-33). 390: the bar is 64px with the brand at the left, a cart icon + count (shoppers only, equals GET /cart/get-cart totalQuantity, no pill at 0) and the 44x44 menu button at (326,10); no link text and no theme switch in the bar; guests and admins get the menu button only; same bar on /, /cart, /login, /dashboard and /nope. The menu button opens a 310px full-height drawer from the right with a 40% Primary Deep backdrop, focus inside, body scroll locked; the drawer's close button has the same rect as the menu button; links SHOP / CART / LOG OUT (shopper), SHOP / DASHBOARD (PRODUCTS / ORDERS / USERS nested under it) / LOG OUT (admin), SHOP / LOG IN / REGISTER (guest) at x=108, 80px pitch, theme switch 44x44 at x=104; a real tap outside, Escape and the close button each close it, remove the backdrop, unlock the body and return focus to the menu button; a link tap and Log out close it by route change. 1440: no menu button or cart icon visible, the drawer element is static, the theme switch is the rightmost 44x44 item; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -4049,7 +5015,7 @@ const flows = {
                         const home = await page.run(`location.pathname`);
                         const names = (
                             await page.run(
-                                `[...document.querySelectorAll("#main-nav .navbar-nav > *")].map((el) => el.textContent.trim().toUpperCase())`,
+                                `[...document.querySelectorAll("#main-nav .navbar-nav > *")].map((el) => el.classList.contains("cm-dash") ? "DASHBOARD" : el.textContent.trim().toUpperCase())`,
                             )
                         ).map((t) => t.replace(/\d+$/, ""));
 
@@ -4090,7 +5056,15 @@ const flows = {
                                     range.selectNodeContents(el.firstChild);
                                     return range.getBoundingClientRect().x;
                                 };
-                                const links = [...drawer.querySelectorAll(".navbar-nav > *")].map((el) => ({ text: el.firstChild.textContent.trim().toUpperCase(), x: textX(el), y: el.getBoundingClientRect().y, h: el.getBoundingClientRect().height, upper: getComputedStyle(el).textTransform }));
+                                // The admin's DASHBOARD item is a label with Products / Orders / Users nested under it (ECA-34):
+                                // the label is the link row; \`extra\` is the height of the nested list below it.
+                                const links = [...drawer.querySelectorAll(".navbar-nav > *")].map((item) => {
+                                    const dash = item.classList.contains("cm-dash");
+                                    const el = dash ? item.querySelector(".cm-dash-label") : item;
+                                    const r = el.getBoundingClientRect();
+                                    return { text: el.firstChild.textContent.trim().toUpperCase(), x: textX(el), y: r.y, h: r.height, upper: getComputedStyle(el).textTransform, extra: dash ? item.getBoundingClientRect().height - r.height : 0 };
+                                });
+                                const nested = [...drawer.querySelectorAll(".cm-dash-link")].map((a) => ({ text: a.textContent.trim().toUpperCase(), x: textX(a), w: a.getBoundingClientRect().width, h: a.getBoundingClientRect().height, upper: getComputedStyle(a).textTransform, current: a.getAttribute("aria-current") }));
                                 return {
                                     bg: bs?.backgroundColor ?? null,
                                     opacity: bs ? Number(bs.opacity) : null,
@@ -4102,6 +5076,7 @@ const flows = {
                                     closeLabel: drawer.querySelector("[data-bs-dismiss]").getAttribute("aria-label"),
                                     toggle: rects(drawer.querySelector(".cm-theme-toggle")),
                                     links,
+                                    nested,
                                     countHidden: [...drawer.querySelectorAll(".cm-cart-count")].every((el) => getComputedStyle(el).display === "none"),
                                     pageLeft: 80,
                                 };
@@ -4145,7 +5120,7 @@ const flows = {
                             const texts = open1.links.map((l) => l.text.replace(/\d+$/, ""));
                             const pitches = open1.links
                                 .slice(1)
-                                .map((l, i) => l.y - open1.links[i].y);
+                                .map((l, i) => l.y - open1.links[i].y - open1.links[i].extra);
                             check(
                                 `${role} drawer links ${LINKS[role].join(" / ")}: text at x=108, 80px pitch, boxes 80px high, label type`,
                                 same(texts, LINKS[role]) &&
@@ -4158,6 +5133,24 @@ const flows = {
                                     pitches.every((p) => near(p, 80, 1)),
                                 JSON.stringify({ texts, x: open1.links.map((l) => l.x), pitches }),
                             );
+                            if (role === "admin") {
+                                // ECA-34 AC8 / frame "drawer open": Products, Orders, Users nested under DASHBOARD.
+                                check(
+                                    "admin drawer: DASHBOARD is a label with PRODUCTS / ORDERS / USERS under it (x=128, 44px+ rows, label type; none current on Home)",
+                                    same(
+                                        open1.nested.map((n) => n.text),
+                                        ["PRODUCTS", "ORDERS", "USERS"],
+                                    ) &&
+                                        open1.nested.every(
+                                            (n) =>
+                                                near(n.x, 128, 1.5) &&
+                                                n.h >= 44 &&
+                                                n.upper === "uppercase",
+                                        ) &&
+                                        open1.nested.every((n) => n.current === null),
+                                    JSON.stringify(open1.nested),
+                                );
+                            }
                             check(
                                 `${role} drawer: theme switch 44x44 at x=104, below the links; the bar's pill is the only count`,
                                 near(open1.toggle.x, 104, 1) &&
@@ -4207,7 +5200,8 @@ const flows = {
                             // Link tap and Log out close the drawer by route change.
                             if (role !== "guest") {
                                 await openDrawer();
-                                const target = role === "shopper" ? "CART" : "DASHBOARD";
+                                // The admin taps ORDERS, nested under DASHBOARD (the label itself goes nowhere).
+                                const target = role === "shopper" ? "CART" : "ORDERS";
                                 const linkRect = await page.run(`(() => {
                                     const el = [...document.querySelectorAll("#main-nav .nav-link")].find((a) => a.firstChild.textContent.trim().toUpperCase() === ${q(target)});
                                     const r = el.getBoundingClientRect();
@@ -4215,7 +5209,7 @@ const flows = {
                                 })()`);
                                 await tap(...centre(linkRect));
                                 await page.until(
-                                    `location.pathname === ${q(role === "shopper" ? "/cart" : "/admin")}`,
+                                    `location.pathname === ${q(role === "shopper" ? "/cart" : "/dashboard")}`,
                                     `${target} to open`,
                                     8000,
                                 );
@@ -4228,7 +5222,7 @@ const flows = {
                                 );
                                 await openDrawer();
                                 const out = await page.run(`(() => {
-                                    const el = document.querySelector("#main-nav button.nav-link");
+                                    const el = document.querySelector("#main-nav button.nav-link:not(.cm-dash-button)");
                                     const r = el.getBoundingClientRect();
                                     return { x: r.x, y: r.y, w: r.width, h: r.height };
                                 })()`);
@@ -4258,7 +5252,7 @@ const flows = {
                                     backdrop: document.querySelectorAll(".offcanvas-backdrop").length,
                                     t: { w: t.width, h: t.height, r: t.right },
                                     otherRight: Math.max(0, ...others.map((r) => r.right)),
-                                    heights: [...nav.querySelectorAll(".nav-link")].map((a) => Math.round(a.getBoundingClientRect().height)),
+                                    heights: [...nav.querySelectorAll(".nav-link")].filter(shown).map((a) => Math.round(a.getBoundingClientRect().height)),
                                     count: document.querySelectorAll(".cm-theme-toggle").length,
                                 };
                             })()`);
@@ -4302,7 +5296,7 @@ const flows = {
                         const stops = [
                             ["guest", null, ["/", "/login", "/nope"]],
                             ["shopper", tokenA, ["/", "/cart", "/nope"]],
-                            ["admin", adminAuth.token, ["/", "/admin", "/nope"]],
+                            ["admin", adminAuth.token, ["/", "/dashboard", "/nope"]],
                         ];
                         for (const [role, token, paths] of stops) {
                             await signAs(token);
@@ -4336,7 +5330,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a third whose product request is failed in the browser (CDP Fetch), every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, that row is `Couldn't load this item`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Couldn't load this item` for that line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; that line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared. Checkout (ECA-25): POST /orders/checkout answers 403 for the admin, 404 `No Items to Checkout.` for a cart with no lines and 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 (0 orders) for the fresh shopper; the summary has a primary CHECK OUT between TOTAL and CLEAR CART; with the cart emptied behind the page CHECK OUT shows the server message and no ORDER PLACED; with A x2 and B x1 and the POST held (CDP Fetch) CHECK OUT, steppers, REMOVE and CLEAR CART are disabled, a second click and Enter send nothing, and after release there is exactly one POST (201), one PUT /cart/clear-cart (200), then GET /cart/get-cart; GET /orders/my-orders goes 0 -> 1 with the cart as clicked, the cart is empty and the badge gone; the same /cart route shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked, KEEP SHOPPING to /, Sakura panel and Surface card tokens, badge beside the text at 1440 and above it at 390; back on /cart is the empty state; at 1440 light a shopper whose PUT clear-cart fails (CDP Fetch.failRequest) still sees ORDER PLACED, one POST, one PUT, a reload of the cart and no second POST after 3 s; shots cart-checkout, cart-order-placed and cart-order-placed-clear-failed. Supply (ECA-30): the server refuses add-to-cart for a missing or archived product (400 `Product is not available`), 6 of a product (400 `Limited supply: max 5`), update-cart-quantity 6 (400 same) and checkout with an archived item (400 `Remove unavailable items to check out.`, no order); a cart row of a product archived with out_of_stock, discontinued or no reason shows `Out of stock`, `Discontinued` or `Not for sale right now`, CHECK OUT is disabled with the line above it and REMOVE releases it; a row whose product request fails shows `Couldn't load this item` with the same hold; steppers stop at 5 (cart rows) and at 5 minus the cart quantity (product page) with `Limited supply: max 5`; an archived product's page shows its tag, no ADD TO CART (shopper and guest); with the server changed behind the open page, ADD TO CART and CHECK OUT show the server text and keep quantity and rows, one request each; every new string equals DESIGN.md Copy. Summary dash (ECA-30R2): while a cart row cannot load (its GET /products/:id failed in the browser) ORDER SUMMARY Items and TOTAL read a dash with no $ (the server's totalPrice stays real), the row is a name, an empty tile and REMOVE (no tin, stepper or subtotal), CHECK OUT is held with the line in the Text colour, and removing that row brings the real numbers back; tagged rows keep their quantity with a disabled stepper; the product page stepper reads 0 at 5 in the cart. Shots cart-summary-dash, cart-unavailable-tags, cart-load-failed, cart-cap, product-cap and product-unavailable.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a third whose product request is failed in the browser (CDP Fetch), every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, that row is `Couldn't load this item`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /dashboard with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Couldn't load this item` for that line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; that line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared. Checkout (ECA-25): POST /orders/checkout answers 403 for the admin, 404 `No Items to Checkout.` for a cart with no lines and 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 (0 orders) for the fresh shopper; the summary has a primary CHECK OUT between TOTAL and CLEAR CART; with the cart emptied behind the page CHECK OUT shows the server message and no ORDER PLACED; with A x2 and B x1 and the POST held (CDP Fetch) CHECK OUT, steppers, REMOVE and CLEAR CART are disabled, a second click and Enter send nothing, and after release there is exactly one POST (201), one PUT /cart/clear-cart (200), then GET /cart/get-cart; GET /orders/my-orders goes 0 -> 1 with the cart as clicked, the cart is empty and the badge gone; the same /cart route shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked, KEEP SHOPPING to /, Sakura panel and Surface card tokens, badge beside the text at 1440 and above it at 390; back on /cart is the empty state; at 1440 light a shopper whose PUT clear-cart fails (CDP Fetch.failRequest) still sees ORDER PLACED, one POST, one PUT, a reload of the cart and no second POST after 3 s; shots cart-checkout, cart-order-placed and cart-order-placed-clear-failed. Supply (ECA-30): the server refuses add-to-cart for a missing or archived product (400 `Product is not available`), 6 of a product (400 `Limited supply: max 5`), update-cart-quantity 6 (400 same) and checkout with an archived item (400 `Remove unavailable items to check out.`, no order); a cart row of a product archived with out_of_stock, discontinued or no reason shows `Out of stock`, `Discontinued` or `Not for sale right now`, CHECK OUT is disabled with the line above it and REMOVE releases it; a row whose product request fails shows `Couldn't load this item` with the same hold; steppers stop at 5 (cart rows) and at 5 minus the cart quantity (product page) with `Limited supply: max 5`; an archived product's page shows its tag, no ADD TO CART (shopper and guest); with the server changed behind the open page, ADD TO CART and CHECK OUT show the server text and keep quantity and rows, one request each; every new string equals DESIGN.md Copy. Summary dash (ECA-30R2): while a cart row cannot load (its GET /products/:id failed in the browser) ORDER SUMMARY Items and TOTAL read a dash with no $ (the server's totalPrice stays real), the row is a name, an empty tile and REMOVE (no tin, stepper or subtotal), CHECK OUT is held with the line in the Text colour, and removing that row brings the real numbers back; tagged rows keep their quantity with a disabled stepper; the product page stepper reads 0 at 5 in the cart. Shots cart-summary-dash, cart-unavailable-tags, cart-load-failed, cart-cap, product-cap and product-unavailable.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -4547,7 +5541,7 @@ const flows = {
                         await shot(`cart-product-admin-${theme}-${width}`, { full: true }),
                     );
 
-                    // AC3/AC6: the seed admin types /cart and lands on /admin, with no /cart/* request.
+                    // AC3/AC6: the seed admin types /cart and lands on /dashboard, with no /cart/* request.
                     const adminCartGet = await fetch(`${base}/cart/get-cart`, {
                         headers: as(adminAuth.token),
                     });
@@ -4559,13 +5553,13 @@ const flows = {
                     const adminMark = net.requests.length;
                     await page.navigate(at("/cart"));
                     await page.until(
-                        `location.pathname === "/admin"`,
+                        `location.pathname === "/dashboard"`,
                         "admin to leave /cart",
                         10000,
                     );
                     await settle(page);
                     check(
-                        "admin typing /cart lands on /admin and the browser sent no /cart/* request",
+                        "admin typing /cart lands on /dashboard and the browser sent no /cart/* request",
                         cartCalls(adminMark).length === 0,
                         `${await page.run("location.pathname")}; cart requests ${cartCalls(adminMark).length}`,
                     );

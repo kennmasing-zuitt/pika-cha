@@ -6,6 +6,7 @@
     import ProductForm from "../components/ProductForm.vue";
     import ProductTable from "../components/ProductTable.vue";
     import SavedBanner from "../components/SavedBanner.vue";
+    import TurnOffDialog from "../components/TurnOffDialog.vue";
 
     const router = useRouter();
     const products = ref([]);
@@ -73,22 +74,47 @@
         await load(false);
     }
 
-    // Archive an active product, activate an inactive one. The 200 body has no product,
-    // so the row follows the request that succeeded; no reload, no second list call.
-    async function onToggle(product) {
+    // The product whose turn-off dialog is open (it asks for the reason first).
+    const turningOff = ref(null);
+
+    // Turning on is the switch alone. Turning off opens the reason dialog; its TURN OFF sends the request.
+    function onToggle(product) {
         if (busyId.value === product._id) return;
-        const activate = product.isActive !== true;
+        if (product.isActive === true) {
+            turningOff.value = product;
+            return;
+        }
+        change(product, true);
+    }
+
+    function cancelTurnOff() {
+        if (busyId.value) return;
+        turningOff.value = null;
+    }
+
+    function confirmTurnOff(reason) {
+        if (busyId.value || !turningOff.value) return;
+        return change(turningOff.value, false, reason);
+    }
+
+    // Archive (with the reason) or activate. The 200 body has no product, so the row follows the
+    // request that succeeded; no reload, no second list call.
+    async function change(product, activate, reason) {
         busyId.value = product._id;
         savedName.value = "";
         hiddenName.value = "";
         error.value = "";
         try {
-            await (activate ? activateProduct(product._id) : archiveProduct(product._id));
+            await (activate ? activateProduct(product._id) : archiveProduct(product._id, reason));
             products.value = products.value.map((p) =>
-                p._id === product._id ? { ...p, isActive: activate } : p,
+                p._id === product._id
+                    ? { ...p, isActive: activate, unavailableReason: activate ? null : reason }
+                    : p,
             );
+            turningOff.value = null;
             if (!activate) hiddenName.value = product.name;
         } catch (err) {
+            turningOff.value = null;
             if (err?.response?.status === 403) {
                 await toShop();
                 return;
@@ -103,7 +129,7 @@
 <template>
     <section class="cm-admin" :aria-busy="loading">
         <!-- Everything behind the pop-up is inert while it is open. -->
-        <div :inert="formOpen || undefined">
+        <div :inert="formOpen || turningOff ? true : undefined">
             <div class="cm-admin-head">
                 <h1 class="h-anton cm-admin-title">Products</h1>
                 <button class="btn btn-primary cm-admin-add" type="button" @click="openForm">
@@ -127,6 +153,13 @@
             @close="closeForm"
             @saved="onSaved"
             @forbidden="toShop"
+        />
+        <TurnOffDialog
+            :open="turningOff !== null"
+            :name="turningOff?.name ?? ''"
+            :busy="turningOff !== null && busyId === turningOff._id"
+            @confirm="confirmTurnOff"
+            @close="cancelTurnOff"
         />
     </section>
 </template>

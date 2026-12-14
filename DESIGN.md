@@ -386,6 +386,17 @@ Keep text minimal: layout explains the action. Approved lines:
   **"Close menu"** (the same button inside the open drawer). The cart icon link beside the menu button is
   named with the existing word "Cart".
 
+- Admin dashboard (ECA-34; the strings in the agreed Figma frames, approved by Kenneth 2026-12-14):
+  navbar item **"Dashboard ▾"** with the views **"Products"**, **"Orders"**, **"Users"** (headings PRODUCTS /
+  ORDERS / USERS; no in-page tabs). Orders: per order the date ("14 Dec 2026"), `<name> × <n>` lines and **"Total"**.
+  Users: chip **"Admin"**, label **"Shopper"**, button **"Make admin"**. Turn off: title `Turn off <name>?`,
+  reasons **"Out of stock"** / **"Discontinued"**, buttons **"Cancel"** / **"Turn off"**. Make admin: title
+  `Make <name> an admin?`, line `<email> gets full access to the dashboard. This can't be undone here.`, buttons
+  **"Cancel"** / **"Make admin"**. Price error: **"Price must be more than 0."** (also for a negative price typed
+  in the form); a non-number gets **"Price must be a number."**. A hidden "Reason" label names the turn-off radios.
+  TODO(ECA-34): Kenneth confirms "No orders yet.", "No users yet." (empty lists) and "Unknown user" (an order
+  whose user no longer exists).
+
 Don't add counts ("6 matcha", "7 products · 6 active"), repeated taglines or
 helper text beyond these. Field labels and error messages are always allowed.
 
