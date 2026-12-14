@@ -370,6 +370,7 @@ Keep text minimal: layout explains the action. Approved lines:
 - Empty cart: "Nothing in the bowl yet" + "Your cart is empty."
 - Order placed: "Thank you. Your matcha is on its way."
 - Footer only: "Matcha from Uji and Kyoto. Shipped worldwide."
+- After Register, on Log in (ECA-31): **"Account created. Log in to continue."**
 - Register button: "Create account"; under the form: "Already have an account? Log in".
 - Catalog heading: "Shop all". Product page: "Back to shop" link; guest button "Log in".
   Product card: "View →". Admin, after a deactivate: "<name> is hidden from the shop. Turn it back on any time."

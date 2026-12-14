@@ -42,7 +42,7 @@ and a clean server checkout. After editing `src/`, `doctor` fails until `down` +
   (POST body, banner, VIEW CART, 8:4 row, navbar badge 2 then 3, reload), guest and seed admin views, and the cart page
   (empty state, rows equal the API, `Unavailable` row, ORDER SUMMARY, layout at 390/800/1440, `/cart` redirects); light and dark.
 - `flow login --width 390,1440,2560`: Log in against the local server (wrong password, unknown email, shopper and admin
-  sign-in, reload, Log out, `/admin` guards, after-register notice, nav and footer per role), light and dark;
+  sign-in, reload, Log out, `/admin` guards, after-register notice, logged-in guard on `/login` and `/register` (ECA-31), nav and footer per role), light and dark;
   shots `login-<state>-<w>[-dark]`.
 - `fit wide`: nav, main and footer each in a centred container of min(viewport, 1920)px, backgrounds full width, no sideways scroll.
 - `api GET /products/active --expect 200`; `api GET /users/details --as admin|shopper`. Tokens and

@@ -16,8 +16,13 @@ export const routes = [
         children: [
             { path: "", name: "Home", component: HomePage },
             { path: "products/:productId", name: "Product", component: ProductPage },
-            { path: "register", name: "Register", component: RegisterPage },
-            { path: "login", name: "Login", component: LoginPage },
+            {
+                path: "register",
+                name: "Register",
+                component: RegisterPage,
+                meta: { guestOnly: true },
+            },
+            { path: "login", name: "Login", component: LoginPage, meta: { guestOnly: true } },
             { path: "admin", name: "Admin", component: AdminPage, meta: { role: "admin" } },
             { path: "cart", name: "Cart", component: CartPage, meta: { role: "shopper" } },
             { path: ":pathMatch(.*)*", name: "Error", component: ErrorPage },
@@ -27,10 +32,14 @@ export const routes = [
 
 // Loads the saved session once, then keeps users off routes marked with another `meta.role`:
 // a guest goes to Log in, a shopper on an admin route to Home, an admin on a shopper route to Admin.
+// Routes marked `meta.guestOnly` (Log in, Register) send a logged-in user away: shopper to Home, admin to Admin.
 export function installGuards(router) {
     router.beforeEach(async (to) => {
         const auth = useAuthStore();
         await auth.restore();
+        if (to.meta.guestOnly && auth.role !== "guest") {
+            return { name: auth.role === "admin" ? "Admin" : "Home" };
+        }
         const wanted = to.meta.role;
         if (wanted && auth.role !== wanted) {
             if (auth.role === "guest") return { name: "Login" };
