@@ -125,11 +125,11 @@ describe("LoginPage", () => {
         expect(wrapper.find(".cm-hero-tagline").text()).toBe("Stone-ground, one bowl at a time.");
     });
 
-    it("sends an admin to /admin", async () => {
+    it("sends an admin to /dashboard", async () => {
         const { wrapper, router } = await open(loginRoutes(adminDetails));
         await fill(wrapper, "admin@mail.com");
         await submit(wrapper);
-        expect(router.currentRoute.value.path).toBe("/admin");
+        expect(router.currentRoute.value.path).toBe("/dashboard");
         expect(wrapper.find("h1").text()).toBe("Products");
     });
 

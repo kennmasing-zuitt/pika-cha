@@ -148,13 +148,22 @@ describe("AppLayout", () => {
         expect(wrapper.find(".cm-cart-link .cm-cart-count").exists()).toBe(false);
     });
 
-    it("admin: Shop, Dashboard, Log out", async () => {
+    it("admin: Shop, the Dashboard menu, Log out, and no cart", async () => {
         const { wrapper } = await open("/", { token: "T", details: adminDetails });
-        expect(navLinks(wrapper)).toEqual([
-            ["Shop", "/"],
-            ["Dashboard", "/admin"],
-            ["Log out", null],
+        const items = wrapper.findAll(".cm-nav .navbar-nav > *");
+        expect(items).toHaveLength(3);
+        expect(items[0].attributes("href")).toBe("/");
+        expect(items[1].classes()).toContain("cm-dash");
+        expect(items[2].text()).toBe("Log out");
+        expect(
+            wrapper.findAll(".cm-dash-link").map((a) => [a.text(), a.attributes("href")]),
+        ).toEqual([
+            ["Products", "/dashboard"],
+            ["Orders", "/dashboard?view=orders"],
+            ["Users", "/dashboard?view=users"],
         ]);
+        expect(wrapper.find('.cm-nav a[href="/cart"]').exists()).toBe(false);
+        expect(wrapper.find(".cm-cart-link").exists()).toBe(false);
     });
 
     it("keeps the guest nav when the saved token is refused", async () => {

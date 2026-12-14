@@ -10,6 +10,7 @@ import {
     nameRequired400,
     notFoundError,
     priceInvalid400,
+    priceZero400,
     updated200,
 } from "../../mocks/products.js";
 import ProductForm from "./components/ProductForm.vue";
@@ -83,8 +84,11 @@ describe("ProductForm", () => {
     it.each([
         ["name", ["", "d", "5"], "#product-name", "Name is required."],
         ["description", ["n", "  ", "5"], "#product-description", "Description is required."],
-        ["price", ["n", "d", "-1"], "#product-price", "Price must be a number of 0 or more."],
-        ["price", ["n", "d", ""], "#product-price", "Price must be a number of 0 or more."],
+        ["price", ["n", "d", "0"], "#product-price", "Price must be more than 0."],
+        ["price", ["n", "d", "0.00"], "#product-price", "Price must be more than 0."],
+        ["price", ["n", "d", "-1"], "#product-price", "Price must be more than 0."],
+        ["price", ["n", "d", "abc"], "#product-price", "Price must be a number."],
+        ["price", ["n", "d", ""], "#product-price", "Price must be a number."],
     ])("a bad %s shows an error and sends nothing", async (_field, values, selector, text) => {
         const { calls } = serve({ status: 201, data: createdProduct201 });
         await openForm();
@@ -98,16 +102,16 @@ describe("ProductForm", () => {
         expect(document.activeElement).toBe(input.element);
     });
 
-    it("sends price 0 as the number 0 and emits saved with the server's product", async () => {
+    it("sends the price as a number and emits saved with the server's product", async () => {
         const { calls, bodies } = serve({
             status: 201,
-            data: { ...createdProduct201, price: 0 },
+            data: { ...createdProduct201, price: 0.5 },
         });
         await openForm();
-        await fill("  Gyokuro 40g ", "Shaded.", "0");
+        await fill("  Gyokuro 40g ", "Shaded.", "0.5");
         await submit();
         expect(calls).toEqual(["POST /products"]);
-        expect(bodies).toEqual([{ name: "Gyokuro 40g", description: "Shaded.", price: 0 }]);
+        expect(bodies).toEqual([{ name: "Gyokuro 40g", description: "Shaded.", price: 0.5 }]);
         expect(typeof bodies[0].price).toBe("number");
         expect(wrapper.emitted("saved")).toHaveLength(1);
         expect(wrapper.emitted("saved")[0][0].name).toBe(createdProduct201.name);
@@ -117,7 +121,8 @@ describe("ProductForm", () => {
         [nameRequired400, "Name must be a non-empty string"],
         [descriptionRequired400, "Description must be a non-empty string"],
         [priceInvalid400, "Price must be a non-negative number"],
-    ])("a 400 shows the server text and the form stays open", async (body, text) => {
+        [priceZero400, "Price must be more than 0."],
+    ])("a 400 shows the server text as given and the form stays open", async (body, text) => {
         serve({ status: 400, data: body });
         await openForm();
         await fill("n", "d", "5");
@@ -234,6 +239,7 @@ describe("ProductForm in edit mode", () => {
     it.each([
         ["empty name", ["", "d", "5"], "#product-name"],
         ["empty description", ["n", " ", "5"], "#product-description"],
+        ["a price of 0", ["n", "d", "0"], "#product-price"],
         ["a negative price", ["n", "d", "-1"], "#product-price"],
         ["a price that is not a number", ["n", "d", "abc"], "#product-price"],
     ])("%s shows the field error and sends nothing", async (_label, values, selector) => {
@@ -263,18 +269,23 @@ describe("ProductForm in edit mode", () => {
         });
     });
 
-    it("accepts a price of 0", async () => {
-        const { bodies } = serveEdit({ status: 200, data: updated200 });
+    it("refuses a price of 0 with the exact line and sends nothing", async () => {
+        const { calls } = serveEdit({ status: 200, data: updated200 });
         await openForm({ product });
         await fill(product.name, product.description, "0");
         await submit();
-        expect(bodies[0].price).toBe(0);
-        expect(wrapper.emitted("saved")).toHaveLength(1);
+        const input = wrapper.find("#product-price");
+        expect(wrapper.find(`#${input.attributes("aria-describedby")}`).text()).toBe(
+            "Price must be more than 0.",
+        );
+        expect(calls).toHaveLength(0);
+        expect(wrapper.emitted("saved")).toBeUndefined();
     });
 
     it.each([
         [400, nameRequired400, "Name must be a non-empty string"],
         [400, priceInvalid400, "Price must be a non-negative number"],
+        [400, priceZero400, "Price must be more than 0."],
         [404, notFoundError, "Product not found"],
     ])("a %i shows the server text and keeps the typed values", async (status, data, text) => {
         serveEdit({ status, data });

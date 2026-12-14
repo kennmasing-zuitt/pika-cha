@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../api.js";
 import { fakeAdapter } from "../mocks/http.js";
 import { adminDetails, shopperDetails } from "../mocks/users.js";
-import AdminPage from "../mods/admin/pages/AdminPage.vue";
+import DashboardPage from "../mods/admin/pages/DashboardPage.vue";
 import { installGuards, routes } from "./index.js";
 
 const original = api.defaults.adapter;
@@ -38,11 +38,11 @@ describe("router", () => {
         expect(routes.some((r) => r.path.includes("pathMatch"))).toBe(false);
     });
 
-    it("has Register, Log in and Admin inside the app layout", () => {
+    it("has Register, Log in and Dashboard inside the app layout", () => {
         const paths = Object.fromEntries(layout().children.map((r) => [r.name, r.path]));
         expect(paths.Register).toBe("register");
         expect(paths.Login).toBe("login");
-        expect(paths.Admin).toBe("admin");
+        expect(paths.Dashboard).toBe("dashboard");
     });
 
     it("has the public Product route inside the app layout", () => {
@@ -51,17 +51,21 @@ describe("router", () => {
         expect(product.meta?.role).toBeUndefined();
     });
 
-    it("marks /admin as admin-only", () => {
-        const admin = layout().children.find((r) => r.name === "Admin");
-        expect(admin.meta.role).toBe("admin");
+    it("serves the dashboard at /dashboard, named Dashboard, for admins", () => {
+        const dashboard = layout().children.find((r) => r.name === "Dashboard");
+        expect(dashboard).toMatchObject({
+            path: "dashboard",
+            name: "Dashboard",
+            meta: { role: "admin" },
+        });
+        expect(dashboard.component).toBe(DashboardPage);
+        expect(DashboardPage.__name).toBe("DashboardPage");
     });
 
-    it("serves the products dashboard at the same /admin route (name, path, meta unchanged)", () => {
-        const admin = layout().children.find((r) => r.name === "Admin");
-        expect(admin).toMatchObject({ path: "admin", name: "Admin", meta: { role: "admin" } });
-        expect(admin.component).toBe(AdminPage);
-        expect(AdminPage.__name).toBe("AdminPage");
-        expect(layout().children.some((r) => r.path.includes("dashboard"))).toBe(false);
+    it("redirects /admin to the Dashboard route and the name Admin is gone", () => {
+        const admin = layout().children.find((r) => r.path === "admin");
+        expect(admin.redirect).toEqual({ name: "Dashboard" });
+        expect(layout().children.some((r) => r.name === "Admin")).toBe(false);
     });
 });
 
@@ -72,12 +76,13 @@ describe("cart route", () => {
     });
 
     it("adds no other route", () => {
-        expect(layout().children.map((r) => r.name)).toEqual([
+        expect(layout().children.map((r) => r.name ?? `redirect ${r.path}`)).toEqual([
             "Home",
             "Product",
             "Register",
             "Login",
-            "Admin",
+            "Dashboard",
+            "redirect admin",
             "Cart",
             "Error",
         ]);
@@ -87,9 +92,9 @@ describe("cart route", () => {
         expect((await goTo("/cart")).name).toBe("Login");
     });
 
-    it("sends an admin from /cart to Admin", async () => {
+    it("sends an admin from /cart to Dashboard", async () => {
         const route = await goTo("/cart", { token: "T", details: adminDetails });
-        expect(route.name).toBe("Admin");
+        expect(route.name).toBe("Dashboard");
     });
 
     it("lets a shopper in, also on a reload with a saved token", async () => {
@@ -99,18 +104,25 @@ describe("cart route", () => {
 });
 
 describe("admin guard", () => {
-    it("sends a guest from /admin to Log in", async () => {
-        expect((await goTo("/admin")).name).toBe("Login");
+    it.each(["/dashboard", "/admin"])("sends a guest from %s to Log in", async (path) => {
+        expect((await goTo(path)).name).toBe("Login");
     });
 
-    it("sends a shopper from /admin to Home", async () => {
-        const route = await goTo("/admin", { token: "T", details: shopperDetails });
+    it.each(["/dashboard", "/admin"])("sends a shopper from %s to Home", async (path) => {
+        const route = await goTo(path, { token: "T", details: shopperDetails });
         expect(route.name).toBe("Home");
     });
 
     it("lets an admin in, also on a reload with a saved token", async () => {
-        const route = await goTo("/admin", { token: "T", details: adminDetails });
-        expect(route.name).toBe("Admin");
+        const route = await goTo("/dashboard", { token: "T", details: adminDetails });
+        expect(route.name).toBe("Dashboard");
+    });
+
+    it("ends an admin typing /admin on /dashboard, keeping the query", async () => {
+        const route = await goTo("/admin?view=users", { token: "T", details: adminDetails });
+        expect(route.name).toBe("Dashboard");
+        expect(route.path).toBe("/dashboard");
+        expect(route.query.view).toBe("users");
     });
 
     it("leaves other routes open to a guest", async () => {
@@ -146,11 +158,11 @@ describe("logged-in guard", () => {
         }
     });
 
-    it("sends an admin from /login and /register to Admin", async () => {
+    it("sends an admin from /login and /register to /dashboard", async () => {
         for (const path of ["/login", "/register"]) {
             const route = await goTo(path, { token: "T", details: adminDetails });
-            expect(route.name).toBe("Admin");
-            expect(route.path).toBe("/admin");
+            expect(route.name).toBe("Dashboard");
+            expect(route.path).toBe("/dashboard");
         }
     });
 

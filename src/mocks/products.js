@@ -79,7 +79,9 @@ export const createdProduct201 = {
 // POST /products 400 bodies, checked in this order by the server.
 export const nameRequired400 = { error: "Name must be a non-empty string" };
 export const descriptionRequired400 = { error: "Description must be a non-empty string" };
+// Negative or non-number price (utils/validators.js; TODO(ECA-34) there). ECA-34S: price 0 has its own line.
 export const priceInvalid400 = { error: "Price must be a non-negative number" };
+export const priceZero400 = { error: "Price must be more than 0." };
 
 // PATCH /products/:productId/update -> 200 (controllers/product.js updateProduct): no product in the body.
 export const updated200 = { success: true, message: "Product updated successfully" };
