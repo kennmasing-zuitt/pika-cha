@@ -176,6 +176,7 @@ describe("AddToCart cap (ECA-30)", () => {
             wrapper.find("button[aria-label='Decrease quantity']").attributes("disabled"),
         ).toBeDefined();
         expect(addButton(wrapper).attributes("disabled")).toBeDefined();
+        expect(wrapper.find(".cm-qty-value").text()).toBe("0");
         expect(wrapper.find(".cm-limit").text()).toBe("Limited supply: max 5");
         await addButton(wrapper).trigger("click");
         expect(posts).toEqual([]);

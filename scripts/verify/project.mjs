@@ -3708,7 +3708,7 @@ const flows = {
         },
     },
     cart: {
-        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a third whose product request is failed in the browser (CDP Fetch), every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, that row is `Couldn't load this item`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Couldn't load this item` for that line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; that line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared. Checkout (ECA-25): POST /orders/checkout answers 403 for the admin, 404 `No Items to Checkout.` for a cart with no lines and 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 (0 orders) for the fresh shopper; the summary has a primary CHECK OUT between TOTAL and CLEAR CART; with the cart emptied behind the page CHECK OUT shows the server message and no ORDER PLACED; with A x2 and B x1 and the POST held (CDP Fetch) CHECK OUT, steppers, REMOVE and CLEAR CART are disabled, a second click and Enter send nothing, and after release there is exactly one POST (201), one PUT /cart/clear-cart (200), then GET /cart/get-cart; GET /orders/my-orders goes 0 -> 1 with the cart as clicked, the cart is empty and the badge gone; the same /cart route shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked, KEEP SHOPPING to /, Sakura panel and Surface card tokens, bowl beside the text at 1440 and above it at 390; back on /cart is the empty state; at 1440 light a shopper whose PUT clear-cart fails (CDP Fetch.failRequest) still sees ORDER PLACED, one POST, one PUT, a reload of the cart and no second POST after 3 s; shots cart-checkout, cart-order-placed and cart-order-placed-clear-failed. Supply (ECA-30): the server refuses add-to-cart for a missing or archived product (400 `Product is not available`), 6 of a product (400 `Limited supply: max 5`), update-cart-quantity 6 (400 same) and checkout with an archived item (400 `Remove unavailable items to check out.`, no order); a cart row of a product archived with out_of_stock, discontinued or no reason shows `Out of stock`, `Discontinued` or `Not for sale right now`, CHECK OUT is disabled with the line above it and REMOVE releases it; a row whose product request fails shows `Couldn't load this item` with the same hold; steppers stop at 5 (cart rows) and at 5 minus the cart quantity (product page) with `Limited supply: max 5`; an archived product's page shows its tag, no ADD TO CART (shopper and guest); with the server changed behind the open page, ADD TO CART and CHECK OUT show the server text and keep quantity and rows, one request each; every new string equals DESIGN.md Copy; shots cart-unavailable-tags, cart-load-failed, cart-cap, product-cap and product-unavailable.",
+        about: "Add to cart against the local server: a unique product is made with the admin API; guest keeps the Log in block; the seed admin sees no stepper or Cart link and POST /cart/add-to-cart is 403; a FRESH registered shopper (own cart per theme) logs in through the form, GET /cart/get-cart is 404 before the first add, the stepper stops at 1, ADD TO CART sends an integer quantity and subtotal = quantity x price (to cents), the banner reads `Added <n> × <name> to your cart.`, VIEW CART links to /cart (8:4 row at 1440, stacked full width at 390), the nav badge shows the total quantity (2, then 3 after adding 1 more) and survives a reload; light and dark. Cart page (ECA-19): the fresh shopper opens /cart with no cart (GET /cart/get-cart 404 in the API and the browser) and sees exactly the two approved empty lines and KEEP SHOPPING, no summary, no alert; after adding two products and a third whose product request is failed in the browser (CDP Fetch), every row (TinImage, name, `$x.xx each`, quantity, subtotal) equals GET /cart/get-cart + GET /products/:id, that row is `Couldn't load this item`, one GET /products/:id per product, ORDER SUMMARY Items = total quantity, summary right of the items at 1440 and under them at 390 and 800, hit areas 44px+, theme colours; a guest on /cart goes to /login, the seed admin to /admin with no /cart/* request and a 403 from the API. Change quantity (ECA-20): update-cart-quantity answers 400/404 with the server's text for 0, 1.5, -1, a bad id and a product not in the cart, and 403 for the admin; a click on + holds the PATCH with CDP Fetch (second connection) and every stepper button is disabled while B still shows 1; after the answer the row quantity, row subtotal, TOTAL, Items and the nav badge equal GET /cart/get-cart, one PATCH with { productId, newQuantity: 2 }, other lines unchanged; - goes back to 1 and is then disabled (no PATCH on a click); a line removed through the API makes + show the server's 404 text under that row with the old quantity and badge. Row subtotal (ECA-21): every priced row shows usd(quantity x GET /products/:id price) == GET /cart/get-cart subtotal after the adds, after + (B x2) and after - (B x1), in $ with thousands separators and 2 decimals, computed tabular-nums and the Text colour, one right-aligned line on the stepper's line to its right with no sideways scroll; shots cart-subtotal and cart-subtotal-changed. Order total (ECA-22): GET /cart/get-cart totalPrice == the sum of cartItems[].subtotal to the cent; TOTAL on the page == usd(totalPrice) == the sum of the DOM row subtotals, Items = total quantity; $ format, tabular-nums, Text colour, Border rule above the row, label and amount on one row; summary right of the items at 1440 and under them at 390; after + (B x2) TOTAL == the new totalPrice == first TOTAL + one B price and did not move while the PATCH was paused; after - it is back to the first value; after the 404 it is unchanged; shots cart-total and cart-total-changed. Remove (ECA-23): remove-from-cart answers 400 `Invalid product ID`, 404 `Item not found in cart` and 403 for the admin; B is added back and every row has a REMOVE button named `Remove <name>` (`Remove Couldn't load this item` for that line), right of the subtotal at 1440 and under the stepper at 390, 44px+, underlined, uppercase, Text Muted token; that line is removed with the PATCH held (every REMOVE and stepper button disabled, TOTAL and badge unchanged, a second click sends no second PATCH, no GET /cart/get-cart before the answer), then gone from the page and GET /cart/get-cart with TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals; B is removed next (green banner `<name> removed from your cart.`, one row left, focus on the banner); A, the last line, shows `Nothing in the bowl yet` and `Your cart is empty.` in place (window marker and navigation count unchanged, no summary, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0), still empty after a reload; shots cart-remove, cart-removed and cart-removed-empty. Clear cart (ECA-24): clear-cart answers 403 for the admin and 404 `No items in cart.` for an empty cart; with A x2 and B x1 in the cart (3 tins, 2 lines) the summary has a CLEAR CART text button (44px+, uppercase, Text Muted) that opens a dialog (role dialog, aria-modal, title `Clear your cart?`, `This removes all 3 items.`, KEEP ITEMS + CLEAR CART, 40% Primary Deep scrim, Surface card, focus on KEEP ITEMS, body scroll locked; 480px right aligned at 1440, side by side at 390); Esc and KEEP ITEMS close it with focus back on CLEAR CART and send no PUT (GET /cart/get-cart still 2 lines, quantity 3, badge 3); confirm with the PUT held disables both dialog buttons and a second click sends no second PUT; exactly one PUT /cart/clear-cart answered 200, then the two empty lines, no summary, no CLEAR CART, no badge, GET /cart/get-cart 200 with cartItems [] and totalPrice 0 (or 404), still empty after a reload; shots cart-clear-confirm and cart-cleared. Checkout (ECA-25): POST /orders/checkout answers 403 for the admin, 404 `No Items to Checkout.` for a cart with no lines and 404 `Cart not found.` for a shopper with no cart; GET /orders/my-orders is 404 (0 orders) for the fresh shopper; the summary has a primary CHECK OUT between TOTAL and CLEAR CART; with the cart emptied behind the page CHECK OUT shows the server message and no ORDER PLACED; with A x2 and B x1 and the POST held (CDP Fetch) CHECK OUT, steppers, REMOVE and CLEAR CART are disabled, a second click and Enter send nothing, and after release there is exactly one POST (201), one PUT /cart/clear-cart (200), then GET /cart/get-cart; GET /orders/my-orders goes 0 -> 1 with the cart as clicked, the cart is empty and the badge gone; the same /cart route shows ORDER PLACED, the thank-you line, the lines and TOTAL as clicked, KEEP SHOPPING to /, Sakura panel and Surface card tokens, bowl beside the text at 1440 and above it at 390; back on /cart is the empty state; at 1440 light a shopper whose PUT clear-cart fails (CDP Fetch.failRequest) still sees ORDER PLACED, one POST, one PUT, a reload of the cart and no second POST after 3 s; shots cart-checkout, cart-order-placed and cart-order-placed-clear-failed. Supply (ECA-30): the server refuses add-to-cart for a missing or archived product (400 `Product is not available`), 6 of a product (400 `Limited supply: max 5`), update-cart-quantity 6 (400 same) and checkout with an archived item (400 `Remove unavailable items to check out.`, no order); a cart row of a product archived with out_of_stock, discontinued or no reason shows `Out of stock`, `Discontinued` or `Not for sale right now`, CHECK OUT is disabled with the line above it and REMOVE releases it; a row whose product request fails shows `Couldn't load this item` with the same hold; steppers stop at 5 (cart rows) and at 5 minus the cart quantity (product page) with `Limited supply: max 5`; an archived product's page shows its tag, no ADD TO CART (shopper and guest); with the server changed behind the open page, ADD TO CART and CHECK OUT show the server text and keep quantity and rows, one request each; every new string equals DESIGN.md Copy. Summary dash (ECA-30R2): while a cart row cannot load (its GET /products/:id failed in the browser) ORDER SUMMARY Items and TOTAL read a dash with no $ (the server's totalPrice stays real), the row is a name, an empty tile and REMOVE (no tin, stepper or subtotal), CHECK OUT is held with the line in the Text colour, and removing that row brings the real numbers back; tagged rows keep their quantity with a disabled stepper; the product page stepper reads 0 at 5 in the cart. Shots cart-summary-dash, cart-unavailable-tags, cart-load-failed, cart-cap, product-cap and product-unavailable.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -3759,6 +3759,15 @@ const flows = {
             const badge = () => text(".cm-nav .cm-cart-count");
             const qty = () => text(".cm-qty-value");
             const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+            // ECA-30R2: while any row cannot load, ORDER SUMMARY Items and TOTAL read "—" (no amount);
+            // otherwise the server's quantities and totalPrice. One line per check site.
+            const DASH = "\u2014";
+            const expectedSummary = (cart, failing) => [
+                "Items",
+                failing ? DASH : String(cart.cartItems.reduce((n, i) => n + i.quantity, 0)),
+                "Total",
+                failing ? DASH : usd.format(cart.totalPrice),
+            ];
             // theme.css values the cart page must use (Primary, Surface, Border).
             const TOKENS = {
                 light: {
@@ -4316,12 +4325,14 @@ const flows = {
                             return {
                                 name: row.querySelector(".cm-cart-name").textContent.trim(),
                                 each: row.querySelector(".cm-cart-each")?.textContent.trim() ?? null,
-                                quantity: row.querySelector(".cm-qty-value").textContent.trim(),
-                                subtotal: row.querySelector(".cm-cart-subtotal").textContent.trim(),
+                                quantity: row.querySelector(".cm-qty-value")?.textContent.trim() ?? null,
+                                subtotal: row.querySelector(".cm-cart-subtotal")?.textContent.trim() ?? null,
                                 tinLoaded: !!tin && tin.naturalWidth > 0,
-                                qtyH: Math.round(r(row.querySelector(".cm-qty")).height),
+                                qtyH: row.querySelector(".cm-qty") ? Math.round(r(row.querySelector(".cm-qty")).height) : null,
+                                // ECA-30R2: a row that cannot load is an empty tile, a name and REMOVE.
+                                placeholder: !row.querySelector(".cm-tin, .cm-qty, .cm-cart-subtotal") && !!row.querySelector(".cm-cart-remove"),
                                 // ECA-21 geometry: where the subtotal sits in its row.
-                                geo: (() => {
+                                geo: !row.querySelector(".cm-cart-subtotal") ? null : (() => {
                                     const sub = r(row.querySelector(".cm-cart-subtotal"));
                                     const qty = r(row.querySelector(".cm-qty"));
                                     const box = r(row);
@@ -4369,20 +4380,27 @@ const flows = {
                         };
                     })()`);
                     check(
-                        "every row equals GET /cart/get-cart + GET /products/:id: name, `$x.xx each`, quantity, subtotal; the row whose product request fails is `Couldn't load this item` with no price line",
+                        "every row equals GET /cart/get-cart + GET /products/:id: name, `$x.xx each`, quantity, subtotal; the row whose product request fails is `Couldn't load this item`: placeholder only, no price line, no stepper, no subtotal (ECA-30R2)",
                         filled.rows.length === wanted.length &&
-                            filled.rows.every(
-                                (row, i) =>
-                                    row.name === wanted[i].name &&
-                                    row.each === wanted[i].each &&
-                                    row.quantity === wanted[i].quantity &&
-                                    row.subtotal === wanted[i].subtotal,
+                            filled.rows.every((row, i) =>
+                                wanted[i].price === null
+                                    ? row.name === wanted[i].name &&
+                                      row.each === null &&
+                                      row.quantity === null &&
+                                      row.subtotal === null &&
+                                      row.placeholder
+                                    : row.name === wanted[i].name &&
+                                      row.each === wanted[i].each &&
+                                      row.quantity === wanted[i].quantity &&
+                                      row.subtotal === wanted[i].subtotal,
                             ),
                         JSON.stringify(filled.rows),
                     );
                     check(
-                        "every row's TinImage loaded (naturalWidth > 0) and the quantity pill is 44px+ high",
-                        filled.rows.every((row) => row.tinLoaded && row.qtyH >= 44),
+                        "every loadable row's TinImage loaded (naturalWidth > 0) and the quantity pill is 44px+ high",
+                        filled.rows.every(
+                            (row) => row.placeholder || (row.tinLoaded && row.qtyH >= 44),
+                        ),
                         JSON.stringify(filled.rows.map((row) => [row.tinLoaded, row.qtyH])),
                     );
                     const productCalls = net.requests
@@ -4397,13 +4415,13 @@ const flows = {
                         JSON.stringify(productCalls),
                     );
                     check(
-                        "heading YOUR CART, KEEP SHOPPING links to /, ORDER SUMMARY shows Items = total quantity (8)",
+                        "heading YOUR CART, KEEP SHOPPING links to /, ORDER SUMMARY shows Items as a dash while C cannot load (ECA-30R2; the cart holds 8 tins)",
                         filled.h1 === "your cart" &&
                             filled.keepHref === "/" &&
                             filled.keepH >= 44 &&
                             filled.summaryTitle === "order summary" &&
                             JSON.stringify(filled.summaryLine.slice(0, 2)) ===
-                                JSON.stringify(["Items", String(totalQty)]),
+                                JSON.stringify(["Items", DASH]),
                         JSON.stringify({
                             h1: filled.h1,
                             keep: filled.keepHref,
@@ -4470,25 +4488,27 @@ const flows = {
                         ),
                     );
                     check(
-                        "ECA-21: every subtotal (the unknown line too) is $, thousands separators and exactly 2 decimals, computed font-variant-numeric has tabular-nums",
+                        "ECA-21: every shown subtotal is $, thousands separators and exactly 2 decimals, computed font-variant-numeric has tabular-nums (the unknown line shows none)",
                         filled.rows.every(
                             (row) =>
-                                /^\$\d{1,3}(,\d{3})*\.\d{2}$/.test(row.subtotal) &&
-                                row.geo.font.includes("tabular-nums"),
+                                row.placeholder ||
+                                (/^\$\d{1,3}(,\d{3})*\.\d{2}$/.test(row.subtotal) &&
+                                    row.geo.font.includes("tabular-nums")),
                         ),
-                        JSON.stringify(filled.rows.map((row) => [row.subtotal, row.geo.font])),
+                        JSON.stringify(filled.rows.map((row) => [row.subtotal, row.geo?.font])),
                     );
                     check(
                         "ECA-21: the subtotal is one right-aligned line inside its row (right edge in the row, at the row end below 768px and before REMOVE from 768px, no wrap, no overflow) in the Text colour",
                         filled.rows.every(
                             (row) =>
-                                row.geo.align === "right" &&
-                                row.geo.subRight <= row.geo.rowRight &&
-                                // ECA-23: from 768px REMOVE takes the last column, so the subtotal ends before it.
-                                (width >= 768 || row.geo.subRight >= row.geo.rowRight - 1) &&
-                                row.geo.subH <= 46 &&
-                                row.geo.rowOverflow <= 0 &&
-                                row.geo.color === rgb(TOKENS[theme].text),
+                                row.placeholder ||
+                                (row.geo.align === "right" &&
+                                    row.geo.subRight <= row.geo.rowRight &&
+                                    // ECA-23: from 768px REMOVE takes the last column, so the subtotal ends before it.
+                                    (width >= 768 || row.geo.subRight >= row.geo.rowRight - 1) &&
+                                    row.geo.subH <= 46 &&
+                                    row.geo.rowOverflow <= 0 &&
+                                    row.geo.color === rgb(TOKENS[theme].text)),
                         ),
                         JSON.stringify(filled.rows.map((row) => row.geo)),
                     );
@@ -4496,17 +4516,18 @@ const flows = {
                         "ECA-21: the subtotal sits on the stepper's line, to its right (390: price each is on the line above; 1440: right of the price each too)",
                         filled.rows.every(
                             (row) =>
-                                row.geo.sameLine &&
-                                row.geo.subLeft >= row.geo.qtyRight &&
-                                (width < 768 ||
-                                    row.geo.eachRight === null ||
-                                    row.geo.subLeft >= row.geo.eachRight),
+                                row.placeholder ||
+                                (row.geo.sameLine &&
+                                    row.geo.subLeft >= row.geo.qtyRight &&
+                                    (width < 768 ||
+                                        row.geo.eachRight === null ||
+                                        row.geo.subLeft >= row.geo.eachRight)),
                         ),
                         JSON.stringify(
                             filled.rows.map((row) => [
-                                row.geo.sameLine,
-                                row.geo.subLeft,
-                                row.geo.qtyRight,
+                                row.geo?.sameLine,
+                                row.geo?.subLeft,
+                                row.geo?.qtyRight,
                             ]),
                         ),
                     );
@@ -4530,6 +4551,7 @@ const flows = {
                             const items = sum.querySelectorAll(".cm-cart-summary-line")[0];
                             return {
                                 total: value.textContent.trim(),
+                                summaryText: sum.textContent,
                                 rowSums: [...document.querySelectorAll(".cm-cart-subtotal")].map((el) => el.textContent.trim()),
                                 font: getComputedStyle(value).fontVariantNumeric,
                                 color: getComputedStyle(value).color,
@@ -4569,13 +4591,18 @@ const flows = {
                         }),
                     );
                     check(
-                        "ECA-22: TOTAL on the page == usd(GET totalPrice) == the sum of the 3 DOM row subtotals (cents); Items == the sum of quantities",
-                        geo0.total === usd.format(cart0.totalPrice) &&
-                            toCents(dollars(geo0.total)) ===
-                                geo0.rowSums.reduce((n, s) => n + toCents(dollars(s)), 0) &&
-                            geo0.rowSums.length === 3 &&
+                        "ECA-22 + ECA-30R2: while C cannot load, Items and TOTAL on the page are a dash with no $; the server's totalPrice is still the sum of all 3 lines (the 2 shown row subtotals + C's server subtotal), so the dash is the client's choice",
+                        geo0.total === DASH &&
+                            !geo0.summaryText.includes("$") &&
+                            geo0.rowSums.length === 2 &&
+                            toCents(cart0.totalPrice) ===
+                                geo0.rowSums.reduce((n, s) => n + toCents(dollars(s)), 0) +
+                                    toCents(
+                                        cart0.cartItems.find((i) => i.productId === productC._id)
+                                            .subtotal,
+                                    ) &&
                             JSON.stringify(filled.summaryLine) ===
-                                JSON.stringify(["Items", String(totalQty), "Total", geo0.total]),
+                                JSON.stringify(expectedSummary(cart0, true)),
                         JSON.stringify({
                             total: geo0.total,
                             rows: geo0.rowSums,
@@ -4583,9 +4610,8 @@ const flows = {
                         }),
                     );
                     check(
-                        "ECA-22: TOTAL is $ with thousands separators and 2 decimals, computed tabular-nums, Text colour; label in the Text colour",
-                        totalMoney.test(geo0.total) &&
-                            geo0.font.includes("tabular-nums") &&
+                        "ECA-22: TOTAL (a dash while C cannot load) has computed tabular-nums and the Text colour; label in the Text colour",
+                        geo0.font.includes("tabular-nums") &&
                             geo0.color === rgb(TOKENS[theme].text) &&
                             geo0.labelColor === rgb(TOKENS[theme].text),
                         JSON.stringify({
@@ -4716,11 +4742,11 @@ const flows = {
                                 const [minus, plus] = row.querySelectorAll(".cm-qty-btn");
                                 return {
                                     name: row.querySelector(".cm-cart-name").textContent.trim(),
-                                    quantity: row.querySelector(".cm-qty-value").textContent.trim(),
-                                    subtotal: row.querySelector(".cm-cart-subtotal").textContent.trim(),
-                                    minusOff: minus.disabled,
-                                    plusOff: plus.disabled,
-                                    labels: [minus.getAttribute("aria-label"), plus.getAttribute("aria-label")],
+                                    quantity: row.querySelector(".cm-qty-value")?.textContent.trim() ?? null,
+                                    subtotal: row.querySelector(".cm-cart-subtotal")?.textContent.trim() ?? null,
+                                    minusOff: minus?.disabled ?? null,
+                                    plusOff: plus?.disabled ?? null,
+                                    labels: [minus?.getAttribute("aria-label"), plus?.getAttribute("aria-label")],
                                     error: row.querySelector('[role="alert"]')?.textContent.trim() ?? null,
                                 };
                             });
@@ -4769,12 +4795,7 @@ const flows = {
                     const asShown = (cart) => ({
                         quantity: String(lineB(cart).quantity),
                         subtotal: usd.format(lineB(cart).subtotal),
-                        summary: [
-                            "Items",
-                            String(sumOf(cart, "quantity")),
-                            "Total",
-                            usd.format(cart.totalPrice),
-                        ],
+                        summary: expectedSummary(cart, Boolean(failC)),
                         badge: String(sumOf(cart, "quantity")),
                     });
 
@@ -4852,9 +4873,14 @@ const flows = {
                             const line = cartPlus.cartItems[i];
                             if (row.name === productB.name) return true;
                             const was = beforeCart.cartItems[i];
+                            // ECA-30R2: the row that cannot load shows no quantity or subtotal; the server's line is unchanged.
+                            const shown =
+                                row.quantity === null
+                                    ? row.subtotal === null
+                                    : row.quantity === String(line.quantity) &&
+                                      row.subtotal === usd.format(line.subtotal);
                             return (
-                                row.quantity === String(line.quantity) &&
-                                row.subtotal === usd.format(line.subtotal) &&
+                                shown &&
                                 line.quantity === was.quantity &&
                                 line.subtotal === was.subtotal
                             );
@@ -4889,8 +4915,10 @@ const flows = {
                         afterPlus.active === `Increase quantity of ${productB.name}` &&
                             afterPlus.rows.every(
                                 (row) =>
-                                    row.labels[0].startsWith("Decrease quantity of ") &&
-                                    row.labels[1].startsWith("Increase quantity of "),
+                                    // ECA-30R2: the row that cannot load has no stepper.
+                                    row.labels[0] === null ||
+                                    (row.labels[0].startsWith("Decrease quantity of ") &&
+                                        row.labels[1].startsWith("Increase quantity of ")),
                             ) &&
                             !afterPlus.labelVisible,
                         JSON.stringify({
@@ -4912,16 +4940,25 @@ const flows = {
                         }),
                     );
                     screenshots.push(await shot(`cart-quantity-${theme}-${width}`, { full: true }));
+                    // Row subtotals on the page (the C row shows none) + C's server subtotal = the server's totalPrice.
                     const rowCents = (v) =>
-                        v.rows.reduce((n, row) => n + toCents(dollars(row.subtotal)), 0);
+                        v.rows.reduce(
+                            (n, row) => n + (row.subtotal ? toCents(dollars(row.subtotal)) : 0),
+                            0,
+                        );
+                    const cCents = (cart) =>
+                        toCents(
+                            cart.cartItems.find((i) => i.productId === productC._id)?.subtotal ?? 0,
+                        );
                     check(
-                        "ECA-22: after + (one PATCH, 200) TOTAL == usd(new GET totalPrice) == the first TOTAL + one B price == the sum of the DOM row subtotals; TOTAL did not move while the PATCH was paused",
+                        "ECA-22 + ECA-30R2: after + (one PATCH, 200) TOTAL stays a dash (C cannot load); the server's totalPrice == the first one + one B price == the DOM row subtotals + C's server subtotal; TOTAL did not move while the PATCH was paused",
                         answerPlus?.status === 200 &&
                             sentPlus.length === 1 &&
-                            afterPlus.summary[3] === usd.format(cartPlus.totalPrice) &&
+                            afterPlus.summary[3] === expectedSummary(cartPlus, Boolean(failC))[3] &&
                             toCents(cartPlus.totalPrice) ===
                                 toCents(cart0.totalPrice) + toCents(PRICE_B) &&
-                            toCents(dollars(afterPlus.summary[3])) === rowCents(afterPlus) &&
+                            toCents(cartPlus.totalPrice) ===
+                                rowCents(afterPlus) + cCents(cartPlus) &&
                             running.summary[3] === geo0.total,
                         JSON.stringify({
                             paused: running.summary[3],
@@ -4972,11 +5009,13 @@ const flows = {
                         }),
                     );
                     check(
-                        "ECA-22: after - TOTAL is back to the first TOTAL == usd(GET totalPrice) == the sum of the DOM row subtotals",
+                        "ECA-22 + ECA-30R2: after - TOTAL is still the dash == the first TOTAL; the server's totalPrice is back to the first one == the DOM row subtotals + C's server subtotal",
                         afterMinus.summary[3] === geo0.total &&
-                            afterMinus.summary[3] === usd.format(cartMinus.totalPrice) &&
+                            afterMinus.summary[3] ===
+                                expectedSummary(cartMinus, Boolean(failC))[3] &&
                             toCents(cartMinus.totalPrice) === toCents(cart0.totalPrice) &&
-                            toCents(dollars(afterMinus.summary[3])) === rowCents(afterMinus),
+                            toCents(cartMinus.totalPrice) ===
+                                rowCents(afterMinus) + cCents(cartMinus),
                         JSON.stringify({
                             first: geo0.total,
                             after: afterMinus.summary[3],
@@ -5042,7 +5081,9 @@ const flows = {
                             JSON.stringify(errored.summary) === JSON.stringify(stale.summary) &&
                             errored.badge === stale.badge &&
                             errored.rows.every(
-                                (row) => !row.plusOff && row.minusOff === (row.quantity === "1"),
+                                (row) =>
+                                    row.plusOff === null ||
+                                    (!row.plusOff && row.minusOff === (row.quantity === "1")),
                             ) &&
                             patchesSince(errorMark).length === 1,
                         JSON.stringify({
@@ -5058,7 +5099,7 @@ const flows = {
                         "ECA-22: after the 404 TOTAL is unchanged until a good answer: the page still shows the TOTAL it had before the click (which includes the removed line)",
                         errored.summary[3] === stale.summary[3] &&
                             stale.summary[3] === geo0.total &&
-                            toCents(dollars(errored.summary[3])) === rowCents(errored),
+                            errored.summary[3] === DASH,
                         JSON.stringify({
                             before: stale.summary[3],
                             after: errored.summary[3],
@@ -5156,9 +5197,9 @@ const flows = {
                                 const cs = getComputedStyle(rm);
                                 return {
                                     name: row.querySelector(".cm-cart-name").textContent.trim(),
-                                    subtotal: row.querySelector(".cm-cart-subtotal").textContent.trim(),
-                                    subRect: r(row.querySelector(".cm-cart-subtotal")),
-                                    qtyRect: r(row.querySelector(".cm-cart-qty")),
+                                    subtotal: row.querySelector(".cm-cart-subtotal")?.textContent.trim() ?? null,
+                                    subRect: row.querySelector(".cm-cart-subtotal") ? r(row.querySelector(".cm-cart-subtotal")) : null,
+                                    qtyRect: row.querySelector(".cm-cart-qty") ? r(row.querySelector(".cm-cart-qty")) : null,
                                     stepOff: [...row.querySelectorAll(".cm-qty-btn")].every((b) => b.disabled),
                                     stepOn: [...row.querySelectorAll(".cm-qty-btn")].some((b) => !b.disabled),
                                     error: row.querySelector('[role="alert"]')?.textContent.trim() ?? null,
@@ -5219,6 +5260,8 @@ const flows = {
                     const r0 = await rview();
                     const cartRows = r0.rows;
                     const geoOk = (row) => {
+                        // ECA-30R2: a row that cannot load has no subtotal or stepper to sit beside.
+                        if (!row.subRect) return true;
                         const rm = row.remove.rect;
                         return width >= 768
                             ? rm.l >= row.subRect.r - 1 &&
@@ -5271,9 +5314,58 @@ const flows = {
                     );
                     screenshots.push(await shot(`cart-remove-${theme}-${width}`, { full: true }));
 
-                    // -- 1: C (its row says Couldn't load this item), with the PATCH held --
-                    const sumBefore1 = dollars(r0.summary[3]);
+                    // -- ECA-30R2 AC1: while C cannot load, Items and TOTAL are dashes and CHECK OUT is held --
                     const cartBefore1 = await currentCart();
+                    const sumBefore1 = cartBefore1.totalPrice;
+                    const dashView = await page.run(`(() => {
+                        const sum = document.querySelector(".cm-cart-summary");
+                        const btn = sum.querySelector(".cm-cart-checkout");
+                        const line = sum.querySelector(".cm-cart-blocked");
+                        const c = [...document.querySelectorAll(".cm-cart-row")].find(
+                            (r) => r.querySelector(".cm-cart-name").textContent.trim() === ${q(LOAD_FAILED)},
+                        );
+                        const well = c.querySelector(".cm-cart-well");
+                        return {
+                            summary: [...sum.querySelectorAll(".cm-cart-summary-line span")].map((el) => el.textContent.trim()),
+                            dollar: sum.textContent.includes("$"),
+                            held: !!btn && btn.disabled,
+                            line: line?.textContent.trim() ?? null,
+                            lineColor: line ? getComputedStyle(line).color : null,
+                            cStepper: !!c.querySelector(".cm-qty"),
+                            cSubtotal: !!c.querySelector(".cm-cart-subtotal"),
+                            cTin: !!c.querySelector(".cm-tin"),
+                            cWell: [Math.round(well.getBoundingClientRect().width), Math.round(well.getBoundingClientRect().height)],
+                            cRemove: !c.querySelector(".cm-cart-remove").disabled,
+                        };
+                    })()`);
+                    check(
+                        "ECA-30R2 AC1: with C failed, ORDER SUMMARY reads [Items, dash, Total, dash] with no $; the C row is a name, an empty pink tile and REMOVE (no tin, stepper or subtotal); CHECK OUT is disabled with `Remove unavailable items to check out.` in the Text colour",
+                        JSON.stringify(dashView.summary) ===
+                            JSON.stringify(expectedSummary(cartBefore1, true)) &&
+                            !dashView.dollar &&
+                            dashView.held &&
+                            dashView.line === "Remove unavailable items to check out." &&
+                            dashView.lineColor === rgb(TOKENS[theme].text) &&
+                            !dashView.cStepper &&
+                            !dashView.cSubtotal &&
+                            !dashView.cTin &&
+                            dashView.cWell[0] > 0 &&
+                            dashView.cWell[0] === dashView.cWell[1] &&
+                            dashView.cRemove,
+                        JSON.stringify(dashView),
+                    );
+                    check(
+                        "ECA-30R2 AC1: the server still answers GET /cart/get-cart 200 with a real totalPrice, so the dash is the client's choice",
+                        cartBefore1.cartItems.length === 3 &&
+                            Number.isFinite(cartBefore1.totalPrice) &&
+                            cartBefore1.totalPrice > 0,
+                        String(cartBefore1.totalPrice),
+                    );
+                    screenshots.push(
+                        await shot(`cart-summary-dash-${theme}-${width}`, { full: true }),
+                    );
+
+                    // -- 1: C (its row says Couldn't load this item), with the PATCH held --
                     const removePauser = await pausePatches(
                         state,
                         `${base}/cart/*/remove-from-cart`,
@@ -5350,7 +5442,7 @@ const flows = {
                         }),
                     );
                     check(
-                        "ECA-23 AC2/AC5: TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals == the old TOTAL minus the removed subtotal; Items == the total quantity; the badge follows",
+                        "ECA-23 AC2/AC5 + ECA-30R2 AC2: the dashes are numbers again; TOTAL == usd(PATCH updatedCart.totalPrice) == usd(GET totalPrice) == the sum of the DOM row subtotals == the old TOTAL minus the removed subtotal; Items == the total quantity; the badge follows",
                         got1 &&
                             after1.summary[3] === usd.format(got1.body.updatedCart.totalPrice) &&
                             after1.summary[3] === usd.format(cart1.totalPrice) &&
@@ -5367,6 +5459,9 @@ const flows = {
                                             (i) => i.productId === productC._id,
                                         ).subtotal,
                                     ) &&
+                            totalMoney.test(after1.summary[3]) &&
+                            JSON.stringify(after1.summary) ===
+                                JSON.stringify(expectedSummary(cart1, false)) &&
                             after1.summary[1] === String(sumOf(cart1, "quantity")) &&
                             after1.badge === String(sumOf(cart1, "quantity")),
                         JSON.stringify({
@@ -6554,11 +6649,17 @@ const flows = {
                                         tagColor: tag ? getComputedStyle(tag).color : null,
                                         tagBg: tag ? getComputedStyle(tag).backgroundColor : null,
                                         tagBorder: tag ? getComputedStyle(tag).borderTopColor : null,
-                                        qty: row.querySelector(".cm-qty-value").textContent.trim(),
+                                        qty: row.querySelector(".cm-qty-value")?.textContent.trim() ?? null,
                                         limit: row.querySelector(".cm-limit")?.textContent.trim() ?? null,
                                         each: row.querySelector(".cm-cart-each")?.textContent.trim() ?? null,
-                                        plusOff: plus.disabled,
-                                        plus: r(plus),
+                                        plusOff: plus ? plus.disabled : null,
+                                        plus: plus ? r(plus) : null,
+                                        // ECA-30R2: tagged rows keep the quantity with both buttons disabled; a row that cannot load has no stepper.
+                                        stepOff: [...row.querySelectorAll(".cm-qty-btn")].length === 2 && [...row.querySelectorAll(".cm-qty-btn")].every((b) => b.disabled),
+                                        stepOn: [...row.querySelectorAll(".cm-qty-btn")].length === 2 && [...row.querySelectorAll(".cm-qty-btn")].every((b) => !b.disabled),
+                                        noStepper: !row.querySelector(".cm-qty"),
+                                        subtotal: row.querySelector(".cm-cart-subtotal")?.textContent.trim() ?? null,
+                                        tin: !!row.querySelector(".cm-tin"),
                                         removeOff: rm.disabled,
                                         remove: r(rm),
                                     };
@@ -6568,7 +6669,8 @@ const flows = {
                                 return {
                                     rows,
                                     checkout: btn ? { off: btn.disabled, box: r(btn) } : null,
-                                    line: line ? { text: line.textContent.trim(), role: line.getAttribute("role"), above: r(line).b <= r(btn).t } : null,
+                                    line: line ? { text: line.textContent.trim(), role: line.getAttribute("role"), above: r(line).b <= r(btn).t, color: getComputedStyle(line).color } : null,
+                                    summary: [...document.querySelectorAll(".cm-cart-summary-line span")].map((el) => el.textContent.trim()),
                                     alerts: [...document.querySelectorAll('main [role="alert"]')].map((el) => el.textContent.trim()),
                                     placed: !!document.querySelector(".cm-order-placed"),
                                     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -6698,7 +6800,14 @@ const flows = {
                                     v.checkout?.off === true &&
                                     v.line?.text === COPY.blocked &&
                                     v.line.role === "status" &&
-                                    v.line.above,
+                                    v.line.above &&
+                                    // ECA-30R2: status text is the Text token; the tagged row's stepper is disabled, the quantity kept; known prices keep real numbers.
+                                    v.line.color === rgb(TOKENS[theme].text) &&
+                                    rowD?.stepOff === true &&
+                                    rowD.qty === "1" &&
+                                    rowB?.stepOn === true &&
+                                    v.summary[1] !== DASH &&
+                                    v.summary[3].startsWith("$"),
                                 JSON.stringify({
                                     served: [served.isActive, served.unavailableReason],
                                     tag: rowD?.tag,
@@ -6782,10 +6891,18 @@ const flows = {
                                     sentSince(markC, "GET", `${base}/products/${productC._id}`)
                                         .length === 1 &&
                                     v.checkout?.off === true &&
-                                    v.line?.text === COPY.blocked,
+                                    v.line?.text === COPY.blocked &&
+                                    // ECA-30R2: placeholder only, and Items / TOTAL are dashes (no $).
+                                    rowC.noStepper === true &&
+                                    rowC.subtotal === null &&
+                                    rowC.tin === false &&
+                                    v.line.color === rgb(TOKENS[theme].text) &&
+                                    JSON.stringify(v.summary) ===
+                                        JSON.stringify(["Items", DASH, "Total", DASH]),
                                 JSON.stringify({
                                     rows: v.rows.map((row) => row.name),
                                     checkout: v.checkout,
+                                    summary: v.summary,
                                 }),
                             );
                             screenshots.push(
@@ -6855,8 +6972,9 @@ const flows = {
                         const p5 = await productView();
                         note(p5.limit);
                         check(
-                            "ECA-30 AC3/AC4: with 5 in the cart + , - and ADD TO CART are disabled, `Limited supply: max 5` shows and a click sends no POST",
+                            "ECA-30 AC3/AC4 + ECA-30R2: with 5 in the cart the stepper shows 0, + , - and ADD TO CART are disabled, `Limited supply: max 5` shows and a click sends no POST",
                             to5.status === 200 &&
+                                p5.qty === "0" &&
                                 p5.plusOff === true &&
                                 p5.minusOff === true &&
                                 p5.addOff === true &&

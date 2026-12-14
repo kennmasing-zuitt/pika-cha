@@ -127,10 +127,10 @@ describe("CartRow subtotal", () => {
         expect(lineB.quantity * centsProducts[1].price).toBeCloseTo(lineB.subtotal, 2);
     });
 
-    it("keeps the subtotal when the product call failed (unloadable row)", () => {
+    it("shows no subtotal when the product call failed (unloadable row)", () => {
         const wrapper = row({ item: lineA, product: null });
         expect(wrapper.find(".cm-cart-name").text()).toBe("Couldn't load this item");
-        expect(subtotalOf(wrapper).text()).toBe("$59.97");
+        expect(subtotalOf(wrapper).exists()).toBe(false);
         wrapper.unmount();
     });
 
@@ -194,6 +194,15 @@ describe("CartRow supply (ECA-30)", () => {
         wrapper.unmount();
     });
 
+    it("puts the tag after the price each, as in the cart frames (ECA-30R2)", () => {
+        const wrapper = row({ product: outOfStockProduct });
+        const kids = [...wrapper.find(".cm-cart-info").element.children].map((el) => el.className);
+        expect(kids[0]).toContain("cm-cart-name");
+        expect(kids[1]).toContain("cm-cart-each");
+        expect(kids[2]).toContain("cm-tag");
+        wrapper.unmount();
+    });
+
     it("an active product has no tag, and neither does a loading or failed one", () => {
         for (const props of [{}, { product: undefined }, { product: null }]) {
             const wrapper = row(props);
@@ -235,6 +244,45 @@ describe("CartRow supply (ECA-30)", () => {
         expect(wrapper.find(".cm-limit").exists()).toBe(false);
         await plus(wrapper).trigger("click");
         expect(wrapper.emitted("change")).toEqual([[product._id, 5]]);
+        wrapper.unmount();
+    });
+});
+
+describe("CartRow placeholder and disabled stepper (ECA-30R2)", () => {
+    const buttons = (w) => w.findAll(".cm-qty-btn");
+
+    it("a row whose product did not load has an empty tile, no stepper, no subtotal, REMOVE works", async () => {
+        const wrapper = row({ product: null });
+        expect(wrapper.find(".cm-cart-well").exists()).toBe(true);
+        expect(wrapper.find(".cm-cart-well").element.children).toHaveLength(0);
+        expect(wrapper.find(".cm-tin").exists()).toBe(false);
+        expect(wrapper.find(".cm-qty").exists()).toBe(false);
+        expect(wrapper.find(".cm-cart-subtotal").exists()).toBe(false);
+        const remove = wrapper.find("button.cm-cart-remove");
+        expect(remove.attributes("aria-label")).toBe("Remove Couldn't load this item");
+        await remove.trigger("click");
+        expect(wrapper.emitted("remove")).toEqual([[product._id]]);
+        wrapper.unmount();
+    });
+
+    it.each([[outOfStockProduct], [discontinuedProduct], [archivedProduct]])(
+        "a tagged row (%#) keeps its quantity with both stepper buttons disabled and REMOVE enabled",
+        (inactive) => {
+            const wrapper = row({ item: item(3), product: inactive });
+            expect(wrapper.find(".cm-qty-value").text()).toBe("3");
+            expect(buttons(wrapper)).toHaveLength(2);
+            for (const b of buttons(wrapper)) expect(b.attributes("disabled")).toBeDefined();
+            expect(wrapper.find("button.cm-cart-remove").attributes("disabled")).toBeUndefined();
+            wrapper.unmount();
+        },
+    );
+
+    it("an active row keeps an enabled stepper, its tin and its subtotal", () => {
+        const wrapper = row({ item: item(3) });
+        expect(wrapper.find(".cm-tin").exists()).toBe(true);
+        expect(wrapper.find(".cm-cart-subtotal").exists()).toBe(true);
+        expect(plus(wrapper).attributes("disabled")).toBeUndefined();
+        expect(minus(wrapper).attributes("disabled")).toBeUndefined();
         wrapper.unmount();
     });
 });

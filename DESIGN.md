@@ -378,6 +378,7 @@ Keep text minimal: layout explains the action. Approved lines:
   whose product request failed), tags **"Out of stock"**, **"Discontinued"**, **"Not for sale right now"** (inactive
   product, by the server's reason; none = "Not for sale right now"), **"Remove unavailable items to check out."**
   (above a held CHECK OUT), **"Limited supply: max 5"** (at the cap of 5 per product).
+  While a cart row cannot load, ORDER SUMMARY Items and TOTAL show **"—"** (no amount; ECA-30R2, Kenneth F2 B).
 
 Don't add counts ("6 matcha", "7 products · 6 active"), repeated taglines or
 helper text beyond these. Field labels and error messages are always allowed.

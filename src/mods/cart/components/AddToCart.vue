@@ -21,9 +21,12 @@
     const remaining = computed(() =>
         Math.max(0, MAX_PER_PRODUCT - cart.quantityOf(props.product._id)),
     );
+    // Nothing left (5 already in the cart): the stepper reads 0, as in the frame.
+    if (remaining.value < 1) quantity.value = 0;
     // After an add the cart grows: keep the stepper inside what is left.
     watch(remaining, (left) => {
-        if (left >= 1 && quantity.value > left) quantity.value = left;
+        if (left < 1) quantity.value = 0;
+        else if (quantity.value > left) quantity.value = left;
     });
 
     async function addToCart() {

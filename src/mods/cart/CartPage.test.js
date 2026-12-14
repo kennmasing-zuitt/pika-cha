@@ -163,9 +163,12 @@ describe("CartPage", () => {
         expect(rows[0].find(".cm-cart-name").text()).toBe(first.name);
         expect(rows[2].find(".cm-cart-name").text()).toBe("Couldn't load this item");
         expect(rows[2].find(".cm-cart-each").exists()).toBe(false);
-        expect(rows[2].find(".cm-qty-value").text()).toBe("4");
-        expect(rows[2].find(".cm-cart-subtotal").text()).toBe("$400.00");
-        expect(wrapper.find(".cm-cart-summary").text()).toMatch(/Items\s*7/);
+        // Placeholder only (ECA-30R2): no tin, no stepper, no subtotal; REMOVE stays.
+        expect(rows[2].find(".cm-tin").exists()).toBe(false);
+        expect(rows[2].find(".cm-qty").exists()).toBe(false);
+        expect(rows[2].find(".cm-cart-subtotal").exists()).toBe(false);
+        expect(rows[2].find("button.cm-cart-remove").exists()).toBe(true);
+        expect(rows[0].find(".cm-cart-subtotal").exists()).toBe(true);
     });
 
     it("shows the server message, not the empty state, when get-cart fails", async () => {
@@ -1126,5 +1129,108 @@ describe("CartPage supply (ECA-30)", () => {
         expect(row.find("[role=alert]").text()).toBe("Limited supply: max 5");
         expect(row.find(".cm-qty-value").text()).toBe("2");
         expect(row.find(".cm-cart-subtotal").text()).toBe("$3,600.00");
+    });
+});
+
+describe("CartPage summary dash (ECA-30R2)", () => {
+    const missingId = "6650a1b2c3d4e5f6071829ff";
+    const summary = (w) => w.find(".cm-cart-summary");
+    const itemsText = (w) => w.find(".cm-cart-summary-value").text();
+    const totalText = (w) => w.find(".cm-cart-summary-total-value").text();
+    const failing = { [`GET /products/${missingId}`]: { status: 404, data: notFoundError } };
+
+    it("a row that cannot load turns Items and TOTAL into a dash, with no amount; CHECK OUT stays held", async () => {
+        const { wrapper } = await open({
+            ...cartOk(cartWithMissingProduct200),
+            ...products,
+            ...failing,
+        });
+        expect(itemsText(wrapper)).toBe("—");
+        expect(totalText(wrapper)).toBe("—");
+        expect(summary(wrapper).text()).not.toContain("$");
+        expect(wrapper.find(".cm-cart-blocked").text()).toBe(
+            "Remove unavailable items to check out.",
+        );
+        expect(wrapper.find("button.cm-cart-checkout").attributes("disabled")).toBeDefined();
+    });
+
+    it("a cart where every product loads keeps the real Items and TOTAL", async () => {
+        const { wrapper } = await open({ ...cartOk(cartWithItems200), ...products });
+        expect(itemsText(wrapper)).toBe("3");
+        expect(totalText(wrapper)).toBe("$4,800.00");
+    });
+
+    it("a max-5 cart keeps its real Items and TOTAL", async () => {
+        const { wrapper } = await open({ ...cartOk(cartAtCap200), ...products });
+        expect(itemsText(wrapper)).toBe(String(cartAtCap200.cart.cartItems[0].quantity + 1));
+        expect(totalText(wrapper)).toMatch(/^\$[\d,]+\.\d{2}$/);
+    });
+
+    it("products still loading keep the numbers", async () => {
+        api.defaults.adapter = (config) =>
+            config.url.startsWith("/products/")
+                ? new Promise(() => {})
+                : fakeAdapter(cartOk(cartWithMissingProduct200))(config);
+        useAuthStore().user = shopperDetails;
+        const wrapper = mount(CartPage, {
+            attachTo: document.body,
+            global: { stubs: { RouterLink: true } },
+        });
+        await flushPromises();
+        expect(itemsText(wrapper)).toBe("7");
+        expect(totalText(wrapper)).toMatch(/^\$/);
+    });
+
+    it("an inactive product with a known price keeps the numbers", async () => {
+        const { wrapper } = await open({
+            ...cartOk(cartWithLine200(outOfStockProduct._id)),
+            ...products,
+            [`GET /products/${outOfStockProduct._id}`]: { status: 200, data: outOfStockProduct },
+        });
+        expect(wrapper.find(".cm-cart-blocked").exists()).toBe(true);
+        expect(itemsText(wrapper)).not.toBe("—");
+        expect(totalText(wrapper)).toMatch(/^\$/);
+    });
+
+    it("removing the failed row brings the numbers back", async () => {
+        const routes = {
+            ...cartOk(cartWithMissingProduct200),
+            ...products,
+            ...failing,
+        };
+        const { wrapper } = await open(routes);
+        Object.assign(routes, {
+            [`PATCH /cart/${missingId}/remove-from-cart`]: {
+                status: 200,
+                data: {
+                    message: "Item removed from cart successfully",
+                    updatedCart: cartWithItems200.cart,
+                },
+            },
+            ...cartOk(cartWithItems200),
+        });
+        const rows = wrapper.findAll(".cm-cart-row");
+        await rows[2].find("button.cm-cart-remove").trigger("click");
+        await flushPromises();
+        expect(wrapper.findAll(".cm-cart-row")).toHaveLength(2);
+        expect(itemsText(wrapper)).toBe("3");
+        expect(totalText(wrapper)).toBe("$4,800.00");
+        expect(wrapper.find(".cm-cart-blocked").exists()).toBe(false);
+    });
+
+    it("after a checkout 400 the product failing to load on the retry turns the summary into a dash", async () => {
+        const routes = {
+            ...cartOk(cartWithItems200),
+            ...products,
+            "POST /orders/checkout": { status: 400, data: unavailableItems400 },
+        };
+        const { wrapper } = await open(routes);
+        expect(itemsText(wrapper)).toBe("3");
+        Object.assign(routes, {
+            [`GET /products/${second._id}`]: { status: 500, data: serverError },
+        });
+        await wrapper.find("button.cm-cart-checkout").trigger("click");
+        await flushPromises();
+        expect(itemsText(wrapper)).toBe("—");
     });
 });

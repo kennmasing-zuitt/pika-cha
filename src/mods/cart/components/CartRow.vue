@@ -47,23 +47,27 @@
 
 <template>
     <li class="cm-cart-row">
-        <span class="cm-product-well cm-cart-well"><TinImage :name="name" /></span>
+        <span class="cm-product-well cm-cart-well"
+            ><TinImage v-if="product !== null" :name="name"
+        /></span>
         <div class="cm-cart-info">
             <h2 class="h-anton cm-cart-name">{{ name }}</h2>
-            <StatusTag v-if="tag" :text="tag" />
             <p v-if="product" class="cm-cart-each">{{ formatPrice(product.price) }} each</p>
+            <StatusTag v-if="tag" :text="tag" />
         </div>
-        <QuantityStepper
-            ref="stepper"
-            class="cm-cart-qty"
-            hide-label
-            :name="name"
-            :model-value="item.quantity"
-            :max="MAX_PER_PRODUCT"
-            :disabled="busy"
-            @update:model-value="change"
-        />
-        <p class="cm-cart-subtotal">{{ formatPrice(item.subtotal) }}</p>
+        <template v-if="product !== null">
+            <QuantityStepper
+                ref="stepper"
+                class="cm-cart-qty"
+                hide-label
+                :name="name"
+                :model-value="item.quantity"
+                :max="MAX_PER_PRODUCT"
+                :disabled="busy || Boolean(tag)"
+                @update:model-value="change"
+            />
+            <p class="cm-cart-subtotal">{{ formatPrice(item.subtotal) }}</p>
+        </template>
         <button
             type="button"
             class="label cm-cart-remove"

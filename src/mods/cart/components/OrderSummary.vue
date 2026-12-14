@@ -5,12 +5,14 @@
     // count: total quantity. total: the server's totalPrice. busy: a cart request is running.
     // checkingOut: the checkout request is running (CHECK OUT stays disabled until it ends).
     // blocked: a line cannot be bought (inactive or unloadable product): CHECK OUT is held with a line above it.
+    // unknown: a line's product could not be loaded, so Items and TOTAL show "—" instead of numbers.
     defineProps({
         count: { type: Number, required: true },
         total: { type: Number, default: 0 },
         busy: { type: Boolean, default: false },
         checkingOut: { type: Boolean, default: false },
         blocked: { type: Boolean, default: false },
+        unknown: { type: Boolean, default: false },
     });
     defineEmits(["clear", "checkout"]);
 </script>
@@ -20,11 +22,13 @@
         <h2 id="cart-summary-title" class="label cm-cart-summary-title">Order summary</h2>
         <p class="cm-cart-summary-line">
             <span>Items</span>
-            <span class="cm-cart-summary-value">{{ count }}</span>
+            <span class="cm-cart-summary-value">{{ unknown ? "—" : count }}</span>
         </p>
         <p class="cm-cart-summary-line cm-cart-summary-total">
             <span class="h-anton cm-cart-summary-total-label">Total</span>
-            <span class="cm-cart-summary-total-value">{{ formatPrice(total) }}</span>
+            <span class="cm-cart-summary-total-value">{{
+                unknown ? "—" : formatPrice(total)
+            }}</span>
         </p>
         <p v-if="count > 0 && blocked" class="cm-error cm-cart-blocked" role="status">
             {{ BLOCKED_COPY }}
