@@ -28,6 +28,11 @@
         }),
     );
 
+    // A product whose call failed has no known price: Items and TOTAL show "—" (not while loading).
+    const unknown = computed(() =>
+        items.value.some((item) => products.get(item.productId) === null),
+    );
+
     function fetchProducts() {
         for (const { productId } of items.value) {
             if (requested.has(productId)) continue;
@@ -176,6 +181,7 @@
                             :busy="Boolean(cart.updating) || cart.clearing || cart.checkingOut"
                             :checking-out="cart.checkingOut"
                             :blocked="blocked"
+                            :unknown="unknown"
                             @clear="askClear"
                             @checkout="checkOut"
                         />

@@ -161,3 +161,45 @@ describe("OrderSummary blocked (ECA-30)", () => {
         expect(w.find("button.cm-cart-clear").attributes("disabled")).toBeUndefined();
     });
 });
+
+describe("OrderSummary unknown (ECA-30R2)", () => {
+    const items = (w) => w.find(".cm-cart-summary-value").text();
+    const total = (w) => w.find(".cm-cart-summary-total-value").text();
+
+    it("unknown shows a dash for Items and TOTAL and no dollar amount", () => {
+        const w = show({ count: 8, total: 190, unknown: true });
+        expect(items(w)).toBe("—");
+        expect(total(w)).toBe("—");
+        expect(w.text()).not.toContain("$");
+    });
+
+    it("unknown keeps CHECK OUT disabled when blocked, with the line above it", () => {
+        const w = show({ count: 8, total: 190, unknown: true, blocked: true });
+        expect(w.find("button.cm-cart-checkout").attributes("disabled")).toBeDefined();
+        expect(w.find(".cm-cart-blocked").text()).toBe("Remove unavailable items to check out.");
+        expect(w.find("button.cm-cart-clear").exists()).toBe(true);
+    });
+
+    it("not unknown keeps the real count and amount", () => {
+        const w = show({ count: 5, total: 190 });
+        expect(items(w)).toBe("5");
+        expect(total(w)).toBe("$190.00");
+    });
+
+    it("goes back to numbers when unknown turns false", async () => {
+        const w = show({ count: 5, total: 190, unknown: true });
+        await w.setProps({ unknown: false });
+        expect(items(w)).toBe("5");
+        expect(total(w)).toBe("$190.00");
+    });
+
+    it("styles the held line with the Text token, not the error colour", () => {
+        const css = readFileSync(
+            resolve(import.meta.dirname, "../../styles/ceremonial-mischief.css"),
+            "utf8",
+        );
+        const rule = css.match(/\.cm-cart-blocked\s*\{[^}]*\}/)?.[0] ?? "";
+        expect(rule).toContain("color: var(--text)");
+        expect(rule).not.toContain("--error");
+    });
+});

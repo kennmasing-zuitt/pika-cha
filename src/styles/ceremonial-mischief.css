@@ -1612,6 +1612,11 @@ body {
     border-radius: var(--cm-radius-md);
 }
 
+/* A row whose product could not load: the same pink tile with no tin in it (ECA-30R2). */
+.cm-cart-well:empty {
+    aspect-ratio: 1;
+}
+
 .cm-cart-info {
     grid-area: info;
     display: flex;
@@ -1812,10 +1817,11 @@ body {
     margin-top: 16px;
 }
 
-/* The line above a held CHECK OUT (ECA-30): no margin below, the button's own margin separates. */
+/* The line above a held CHECK OUT (ECA-30): no margin below, the button's own margin separates.
+   Status text uses Text on Surface in both themes (Figma dev note, ECA-30R2). */
 .cm-cart-blocked {
     margin: 16px 0 0;
-    color: var(--error);
+    color: var(--text);
 }
 
 .cm-cart-blocked + .cm-cart-checkout {
