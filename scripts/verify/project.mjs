@@ -3142,7 +3142,9 @@ const flows = {
                             markHidden: nav.querySelector(".cm-brand-mark")?.getAttribute("aria-hidden"),
                             brandHref: nav.querySelector(".cm-brand")?.getAttribute("href"),
                             navText: nav.textContent,
-                            toggleLast: inner.lastElementChild.classList.contains("cm-theme-toggle"),
+                            toggleLast: nav
+                                .querySelector(".offcanvas-body")
+                                .lastElementChild.classList.contains("cm-theme-toggle"),
                             footer: {
                                 brand: t(".cm-footer-brand"),
                                 line: t(".cm-footer-line"),
@@ -3187,7 +3189,7 @@ const flows = {
                             chrome.footerBand.width === chrome.view,
                         JSON.stringify(chrome.containers),
                     );
-                    check("theme toggle is last in the nav", chrome.toggleLast);
+                    check("theme toggle is last in the drawer body (ECA-33)", chrome.toggleLast);
                     const guestNav = await navList();
                     check(
                         "guest nav: Shop / Log in / Register",
@@ -3345,7 +3347,7 @@ const flows = {
                     check(
                         "theme toggle still last",
                         await page.run(
-                            `document.querySelector(".cm-nav-inner").lastElementChild.classList.contains("cm-theme-toggle")`,
+                            `document.querySelector("#main-nav .offcanvas-body").lastElementChild.classList.contains("cm-theme-toggle")`,
                         ),
                     );
                     await snap("shopper");
@@ -3583,9 +3585,20 @@ const flows = {
                 // Toggle placement, size and label on two routes (AC1, AC2).
                 for (const path of ["/", "/nope"]) {
                     await open(path);
+                    // ECA-33: below 768px the switch lives in the drawer: open it first and measure there.
+                    const phone = width < 768;
+                    if (phone) {
+                        await page.run(`document.querySelector(".navbar-toggler").click()`);
+                        await page.until(
+                            `document.querySelector("#main-nav.show:not(.showing)")`,
+                            "the drawer to open",
+                            5000,
+                        );
+                    }
                     const box = await page.run(`(() => {
                         const t = document.querySelector(".cm-theme-toggle").getBoundingClientRect();
-                        const others = [...document.querySelectorAll(".cm-nav a, .cm-nav button")]
+                        const scope = ${phone} ? "#main-nav" : ".cm-nav";
+                        const others = [...document.querySelectorAll(scope + " a, " + scope + " button")]
                             .filter((el) => !el.classList.contains("cm-theme-toggle"))
                             .map((el) => el.getBoundingClientRect())
                             .filter((r) => r.width > 0 && r.height > 0);
@@ -3595,14 +3608,19 @@ const flows = {
                             height: t.height,
                             right: Math.round(t.right),
                             otherRight: Math.round(Math.max(0, ...others.map((r) => r.right))),
+                            // Phone: the switch is below the last link, inside the open drawer.
+                            below: t.top >= Math.max(0, ...others.map((r) => r.bottom)) - 1,
+                            inDrawer: !!document.querySelector("#main-nav .cm-theme-toggle"),
                             viewport: document.documentElement.clientWidth,
                         };
                     })()`);
                     check(`${path}: one toggle`, box.count === 1, `${box.count}`);
                     check(
-                        `${path}: toggle is the rightmost nav item`,
-                        box.right >= box.otherRight,
-                        `toggle right ${box.right}, others ${box.otherRight}, viewport ${box.viewport}`,
+                        phone
+                            ? `${path}: toggle is the last item of the open drawer, under the links`
+                            : `${path}: toggle is the rightmost nav item`,
+                        phone ? box.below && box.inDrawer : box.right >= box.otherRight,
+                        `toggle right ${box.right}, others ${box.otherRight}, below ${box.below}, viewport ${box.viewport}`,
                     );
                     check(
                         `${path}: hit area is at least 44x44`,
@@ -3786,6 +3804,533 @@ const flows = {
             } finally {
                 await page.run(`localStorage.clear()`).catch(() => {});
                 await device(null).catch(() => {});
+            }
+        },
+    },
+    nav: {
+        about: "Mobile nav (ECA-33). 390: the bar is 64px with the brand at the left, a cart icon + count (shoppers only, equals GET /cart/get-cart totalQuantity, no pill at 0) and the 44x44 menu button at (326,10); no link text and no theme switch in the bar; guests and admins get the menu button only; same bar on /, /cart, /login, /admin and /nope. The menu button opens a 310px full-height drawer from the right with a 40% Primary Deep backdrop, focus inside, body scroll locked; the drawer's close button has the same rect as the menu button; links SHOP / CART / LOG OUT (shopper), SHOP / DASHBOARD / LOG OUT (admin), SHOP / LOG IN / REGISTER (guest) at x=108, 80px pitch, theme switch 44x44 at x=104; a real tap outside, Escape and the close button each close it, remove the backdrop, unlock the body and return focus to the menu button; a link tap and Log out close it by route change. 1440: no menu button or cart icon visible, the drawer element is static, the theme switch is the rightmost 44x44 item; light and dark.",
+        async run(page, { width, state, shot }) {
+            const checks = [];
+            const screenshots = [];
+            const base = apiBase();
+            const net = await watchNetwork(state);
+            const at = (path) => new URL(path, BASE).href;
+            const q = (value) => JSON.stringify(value);
+            const mark = randomBytes(3).toString("hex");
+            const JSON_HEADERS = { "Content-Type": "application/json" };
+            const phone = width < 768;
+            const near = (a, b, tol = 0.6) => Math.abs(a - b) <= tol;
+            const rgb = (hex) =>
+                `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+            const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+            const LINKS = {
+                guest: ["SHOP", "LOG IN", "REGISTER"],
+                shopper: ["SHOP", "CART", "LOG OUT"],
+                admin: ["SHOP", "DASHBOARD", "LOG OUT"],
+            };
+            const as = (token) => ({ ...JSON_HEADERS, Authorization: `Bearer ${token}` });
+            const loginToken = async (credentials) => {
+                const res = await fetch(`${base}/users/login`, {
+                    method: "POST",
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify(credentials),
+                });
+                return { status: res.status, token: (await res.json()).access };
+            };
+            const register = async (label) => {
+                const credentials = {
+                    email: `verify-nav-${label}-${mark}@example.com`,
+                    password: randomBytes(6).toString("hex"),
+                };
+                const res = await fetch(`${base}/users/register`, {
+                    method: "POST",
+                    headers: JSON_HEADERS,
+                    body: JSON.stringify({
+                        firstName: "Verify",
+                        lastName: "Nav",
+                        mobileNo: "09123456789",
+                        ...credentials,
+                    }),
+                });
+                return { status: res.status, ...credentials };
+            };
+            const open = async (path) => {
+                await page.navigate(at(path));
+                await page.waitFor(".cm-nav", 15000);
+                await settle(page);
+            };
+            // Real pointer and key events (CDP), so Bootstrap's own handlers run as for a user.
+            const tap = async (x, y) => {
+                await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+                for (const type of ["mousePressed", "mouseReleased"])
+                    await page.send("Input.dispatchMouseEvent", {
+                        type,
+                        x,
+                        y,
+                        button: "left",
+                        clickCount: 1,
+                    });
+                await sleep(100);
+            };
+            const press = async (key, code, vk) => {
+                for (const type of ["rawKeyDown", "keyUp"])
+                    await page.send("Input.dispatchKeyEvent", {
+                        type,
+                        key,
+                        code,
+                        windowsVirtualKeyCode: vk,
+                    });
+            };
+            const rectOf = (selector) =>
+                page.run(`(() => {
+                    const el = document.querySelector(${q(selector)});
+                    if (!el) return null;
+                    const r = el.getBoundingClientRect();
+                    return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom };
+                })()`);
+            const waitOpen = () =>
+                page.until(
+                    `document.querySelector("#main-nav.show:not(.showing)")`,
+                    "the drawer to open",
+                    5000,
+                );
+            const waitClosed = () =>
+                page.until(
+                    `!document.querySelector("#main-nav.show, #main-nav.showing, #main-nav.hiding, .offcanvas-backdrop")`,
+                    "the drawer to close",
+                    5000,
+                );
+            const centre = (r) => [r.x + r.w / 2, r.y + r.h / 2];
+            const openDrawer = async () => {
+                const r = await rectOf(".navbar-toggler");
+                await tap(...centre(r));
+                await waitOpen();
+                await sleep(100);
+            };
+            // What a user sees in the bar: only boxes that are displayed, visible and on screen.
+            const bar = () =>
+                page.run(`(() => {
+                    const shown = (el) => {
+                        const cs = getComputedStyle(el);
+                        const r = el.getBoundingClientRect();
+                        return cs.display !== "none" && cs.visibility !== "hidden" && r.width > 0 && r.height > 0 && r.left < innerWidth && r.right > 0;
+                    };
+                    const box = (el) => {
+                        const r = el.getBoundingClientRect();
+                        return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom };
+                    };
+                    const nav = document.querySelector(".cm-nav");
+                    const brand = nav.querySelector(".cm-brand");
+                    const cart = nav.querySelector(".cm-cart-link");
+                    const menu = nav.querySelector(".navbar-toggler");
+                    const toggle = nav.querySelector(".cm-theme-toggle");
+                    return {
+                        nav: box(nav),
+                        brand: box(brand),
+                        cart: cart && shown(cart) ? { ...box(cart), text: cart.textContent.trim(), label: cart.getAttribute("aria-label"), pill: !!cart.querySelector(".cm-cart-count"), icon: !!cart.querySelector("i.bi-cart") } : null,
+                        cartInDom: !!cart,
+                        menu: shown(menu) ? { ...box(menu), label: menu.getAttribute("aria-label") } : null,
+                        links: [...nav.querySelectorAll(".nav-link")].filter(shown).length,
+                        toggle: shown(toggle),
+                        drawerPosition: getComputedStyle(nav.querySelector("#main-nav")).position,
+                        scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    };
+                })()`);
+            const barOk = (b, role, count) => {
+                const wanted = [];
+                if (!near(b.nav.h, 64, 1)) wanted.push(`bar height ${b.nav.h}`);
+                if (
+                    !b.menu ||
+                    !(
+                        near(b.menu.x, 326) &&
+                        near(b.menu.y, 10) &&
+                        near(b.menu.w, 44) &&
+                        near(b.menu.h, 44)
+                    )
+                )
+                    wanted.push(`menu ${JSON.stringify(b.menu)}`);
+                if (!near(b.brand.x, 20, 1)) wanted.push(`brand x ${b.brand.x}`);
+                if (b.links !== 0) wanted.push(`${b.links} link(s) visible in the bar`);
+                if (b.toggle) wanted.push("theme switch visible in the bar");
+                if (b.scroll > 0) wanted.push(`sideways scroll ${b.scroll}`);
+                if (role === "shopper") {
+                    const c = b.cart;
+                    if (!c) wanted.push("no cart icon");
+                    else {
+                        if (!(c.x >= b.brand.r && c.r <= b.menu.x && b.menu.x - c.r <= 16))
+                            wanted.push(
+                                `cart ${c.x}..${c.r} vs brand ${b.brand.r} / menu ${b.menu.x}`,
+                            );
+                        if (c.label !== "Cart" || !c.icon) wanted.push(`cart name ${c.label}`);
+                        if (c.h < 44) wanted.push(`cart hit ${c.w}x${c.h}`);
+                        if (count > 0 ? c.text !== String(count) : c.pill)
+                            wanted.push(`cart text "${c.text}", pill ${c.pill}, want ${count}`);
+                    }
+                } else if (b.cart || b.cartInDom) wanted.push("cart icon present");
+                return wanted;
+            };
+
+            let product;
+            const adminAuth = await loginToken(seedLogin("admin"));
+            const adminCall = (method, path, body) =>
+                fetch(`${base}${path}`, {
+                    method,
+                    headers: as(adminAuth.token),
+                    body: body ? JSON.stringify(body) : undefined,
+                });
+
+            try {
+                const made = await adminCall("POST", "/products", {
+                    name: `Verify Nav Tin ${mark}`,
+                    description: `Verify nav description ${mark}`,
+                    price: 12.5,
+                });
+                product = await made.json();
+                checks.push({
+                    check: "admin API: the test product is created (201)",
+                    ok: made.status === 201,
+                    detail: `status ${made.status}`,
+                });
+                // Shopper A: three tins in the cart. Shopper B: no cart at all (404).
+                const A = await register("a");
+                const B = await register("b");
+                checks.push({
+                    check: "API: two fresh shoppers are registered (201)",
+                    ok: A.status === 201 && B.status === 201,
+                    detail: `${A.status}, ${B.status}`,
+                });
+                const tokenA = (await loginToken(A)).token;
+                const tokenB = (await loginToken(B)).token;
+                const add = await fetch(`${base}/cart/add-to-cart`, {
+                    method: "POST",
+                    headers: as(tokenA),
+                    body: JSON.stringify({ productId: product._id, quantity: 3, subtotal: 37.5 }),
+                });
+                const got = await fetch(`${base}/cart/get-cart`, { headers: as(tokenA) });
+                const gotBody = await got.json();
+                const total = (gotBody.cart?.cartItems ?? []).reduce((n, i) => n + i.quantity, 0);
+                checks.push({
+                    check: "API: POST /cart/add-to-cart is 201 and GET /cart/get-cart (200) holds 3 tins",
+                    ok: add.status === 201 && got.status === 200 && total === 3,
+                    detail: `add ${add.status}, get ${got.status}, total ${total}`,
+                });
+                const gotB = await fetch(`${base}/cart/get-cart`, { headers: as(tokenB) });
+                checks.push({
+                    check: "API: shopper B has no cart (GET /cart/get-cart 404)",
+                    ok: gotB.status === 404,
+                    detail: `status ${gotB.status}`,
+                });
+
+                const roles = [
+                    ["guest", null],
+                    ["shopper", tokenA],
+                    ["admin", adminAuth.token],
+                ];
+
+                for (const theme of ["light", "dark"]) {
+                    const check = (name, ok, detail) =>
+                        checks.push({ check: `${theme}: ${name}`, ok, detail });
+                    const suffix = theme === "dark" ? "-dark" : "";
+                    const snap = async (name) =>
+                        screenshots.push(await shot(`${name}-${width}${suffix}`));
+                    const signAs = async (token) => {
+                        await page.navigate(BASE);
+                        await page.run(
+                            `localStorage.clear(); localStorage.setItem("theme", ${q(theme)})` +
+                                (token ? `; localStorage.setItem("token", ${q(token)})` : ""),
+                        );
+                    };
+
+                    for (const [role, token] of roles) {
+                        await signAs(token);
+                        await open("/");
+                        const b = await bar();
+                        const home = await page.run(`location.pathname`);
+                        const names = (
+                            await page.run(
+                                `[...document.querySelectorAll("#main-nav .navbar-nav > *")].map((el) => el.textContent.trim().toUpperCase())`,
+                            )
+                        ).map((t) => t.replace(/\d+$/, ""));
+
+                        if (phone) {
+                            // AC1, AC5, AC8: the closed bar.
+                            const want = role === "shopper" ? 3 : 0;
+                            const gaps = barOk(b, role, want);
+                            check(
+                                `${role} closed bar: 64px, brand left, menu button 44x44 at (326,10), no link text, no theme switch${role === "shopper" ? ", cart icon + 3 beside the menu button (gap <= 16)" : ", no cart icon"}`,
+                                gaps.length === 0,
+                                gaps.length
+                                    ? gaps.join("; ")
+                                    : JSON.stringify({ menu: b.menu, cart: b.cart }),
+                            );
+                            if (role === "shopper") {
+                                const page3 = await page.run(`fetch(${q(base)} + "/cart/get-cart", {
+                                    headers: { Authorization: "Bearer " + localStorage.getItem("token") },
+                                }).then(async (r) => (await r.json()).cart.cartItems.reduce((n, i) => n + i.quantity, 0))`);
+                                check(
+                                    "the pill equals the page's own GET /cart/get-cart total (3)",
+                                    page3 === 3 && b.cart?.text === "3",
+                                    `server ${page3}, pill ${b.cart?.text}`,
+                                );
+                            }
+                            await snap(`nav-closed-${role}`);
+
+                            // AC2, AC6: open with a real tap on the menu button.
+                            const closedMenu = await rectOf(".navbar-toggler");
+                            await openDrawer();
+                            const d = await rectOf("#main-nav");
+                            const open1 = await page.run(`(() => {
+                                const drawer = document.querySelector("#main-nav");
+                                const back = document.querySelector(".offcanvas-backdrop");
+                                const bs = back && getComputedStyle(back);
+                                const rects = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+                                const textX = (el) => {
+                                    const range = document.createRange();
+                                    range.selectNodeContents(el.firstChild);
+                                    return range.getBoundingClientRect().x;
+                                };
+                                const links = [...drawer.querySelectorAll(".navbar-nav > *")].map((el) => ({ text: el.firstChild.textContent.trim().toUpperCase(), x: textX(el), y: el.getBoundingClientRect().y, h: el.getBoundingClientRect().height, upper: getComputedStyle(el).textTransform }));
+                                return {
+                                    bg: bs?.backgroundColor ?? null,
+                                    opacity: bs ? Number(bs.opacity) : null,
+                                    focusInside: drawer.contains(document.activeElement),
+                                    locked: getComputedStyle(document.body).overflow === "hidden",
+                                    surface: getComputedStyle(drawer).backgroundColor,
+                                    height: innerHeight,
+                                    close: rects(drawer.querySelector("[data-bs-dismiss]")),
+                                    closeLabel: drawer.querySelector("[data-bs-dismiss]").getAttribute("aria-label"),
+                                    toggle: rects(drawer.querySelector(".cm-theme-toggle")),
+                                    links,
+                                    countHidden: [...drawer.querySelectorAll(".cm-cart-count")].every((el) => getComputedStyle(el).display === "none"),
+                                    pageLeft: 80,
+                                };
+                            })()`);
+                            const tokens =
+                                theme === "dark"
+                                    ? { primaryDeep: "#a9d46e", surface: "#326e43" }
+                                    : { primaryDeep: "#1e3522", surface: "#fbf9f4" };
+                            check(
+                                `${role} drawer: right side, x 80..390 (310 wide), full height ${open1.height}px`,
+                                near(d.x, 80) &&
+                                    near(d.r, 390) &&
+                                    near(d.y, 0) &&
+                                    near(d.h, open1.height),
+                                JSON.stringify(d),
+                            );
+                            check(
+                                `${role} drawer: Surface background, backdrop = Primary Deep at opacity 0.4, focus inside, body scroll locked`,
+                                open1.surface === rgb(tokens.surface) &&
+                                    open1.bg === rgb(tokens.primaryDeep) &&
+                                    open1.opacity === 0.4 &&
+                                    open1.focusInside &&
+                                    open1.locked,
+                                JSON.stringify({
+                                    surface: open1.surface,
+                                    bg: open1.bg,
+                                    opacity: open1.opacity,
+                                    focus: open1.focusInside,
+                                    locked: open1.locked,
+                                }),
+                            );
+                            check(
+                                `${role} drawer: close button "Close menu" has the navbar button's rect (326,10,44,44)`,
+                                open1.closeLabel === "Close menu" &&
+                                    near(open1.close.x, closedMenu.x, 0.01) &&
+                                    near(open1.close.y, closedMenu.y, 0.01) &&
+                                    near(open1.close.w, 44) &&
+                                    near(open1.close.h, 44),
+                                JSON.stringify({ close: open1.close, navbar: closedMenu }),
+                            );
+                            const texts = open1.links.map((l) => l.text.replace(/\d+$/, ""));
+                            const pitches = open1.links
+                                .slice(1)
+                                .map((l, i) => l.y - open1.links[i].y);
+                            check(
+                                `${role} drawer links ${LINKS[role].join(" / ")}: text at x=108, 80px pitch, boxes 80px high, label type`,
+                                same(texts, LINKS[role]) &&
+                                    open1.links.every(
+                                        (l) =>
+                                            near(l.x, 108, 1.5) &&
+                                            near(l.h, 80, 1) &&
+                                            l.upper === "uppercase",
+                                    ) &&
+                                    pitches.every((p) => near(p, 80, 1)),
+                                JSON.stringify({ texts, x: open1.links.map((l) => l.x), pitches }),
+                            );
+                            check(
+                                `${role} drawer: theme switch 44x44 at x=104, below the links; the bar's pill is the only count`,
+                                near(open1.toggle.x, 104, 1) &&
+                                    near(open1.toggle.w, 44) &&
+                                    near(open1.toggle.h, 44) &&
+                                    open1.toggle.y > open1.links.at(-1).y + 79 &&
+                                    open1.countHidden,
+                                JSON.stringify(open1.toggle),
+                            );
+                            await snap(`nav-drawer-${role}`);
+
+                            // AC2, AC7: three ways out, each with focus back and the page unlocked.
+                            const closers = [
+                                ["a tap outside the drawer (20,400)", () => tap(20, 400)],
+                                ["Escape", () => press("Escape", "Escape", 27)],
+                                [
+                                    "the drawer's menu button",
+                                    async () =>
+                                        tap(...centre(await rectOf("#main-nav [data-bs-dismiss]"))),
+                                ],
+                            ];
+                            for (const [label, act] of closers) {
+                                if (label !== closers[0][0]) await openDrawer();
+                                await act();
+                                await waitClosed();
+                                await sleep(150);
+                                const after = await page.run(`({
+                                    focus: document.activeElement === document.querySelector(".navbar-toggler"),
+                                    locked: getComputedStyle(document.body).overflow === "hidden",
+                                    padding: document.body.style.paddingRight || "",
+                                    backdrops: document.querySelectorAll(".offcanvas-backdrop").length,
+                                    shown: document.querySelector("#main-nav").classList.contains("show"),
+                                    path: location.pathname,
+                                })`);
+                                check(
+                                    `${role} closes on ${label}: .show and the backdrop gone, body unlocked, focus on the menu button, same page`,
+                                    !after.shown &&
+                                        after.backdrops === 0 &&
+                                        !after.locked &&
+                                        (after.padding === "" || after.padding === "0px") &&
+                                        after.focus &&
+                                        after.path === home,
+                                    JSON.stringify(after),
+                                );
+                            }
+
+                            // Link tap and Log out close the drawer by route change.
+                            if (role !== "guest") {
+                                await openDrawer();
+                                const target = role === "shopper" ? "CART" : "DASHBOARD";
+                                const linkRect = await page.run(`(() => {
+                                    const el = [...document.querySelectorAll("#main-nav .nav-link")].find((a) => a.firstChild.textContent.trim().toUpperCase() === ${q(target)});
+                                    const r = el.getBoundingClientRect();
+                                    return { x: r.x, y: r.y, w: r.width, h: r.height };
+                                })()`);
+                                await tap(...centre(linkRect));
+                                await page.until(
+                                    `location.pathname === ${q(role === "shopper" ? "/cart" : "/admin")}`,
+                                    `${target} to open`,
+                                    8000,
+                                );
+                                await waitClosed();
+                                check(
+                                    `${role}: a tap on ${target} goes there and the drawer is closed, body unlocked`,
+                                    await page.run(
+                                        `getComputedStyle(document.body).overflow !== "hidden"`,
+                                    ),
+                                );
+                                await openDrawer();
+                                const out = await page.run(`(() => {
+                                    const el = document.querySelector("#main-nav button.nav-link");
+                                    const r = el.getBoundingClientRect();
+                                    return { x: r.x, y: r.y, w: r.width, h: r.height };
+                                })()`);
+                                await tap(...centre(out));
+                                await page.until(
+                                    `location.pathname === "/login"`,
+                                    "Log out to reach /login",
+                                    8000,
+                                );
+                                await waitClosed();
+                                check(
+                                    `${role}: LOG OUT lands on /login, the drawer is closed, no token`,
+                                    (await page.run(`localStorage.getItem("token")`)) === null,
+                                );
+                            }
+                        } else {
+                            // AC4: desktop. No phone parts visible, the drawer is an inline row.
+                            const pieces = await page.run(`(() => {
+                                const shown = (el) => { const r = el.getBoundingClientRect(); return getComputedStyle(el).display !== "none" && r.width > 0; };
+                                const nav = document.querySelector(".cm-nav");
+                                const t = nav.querySelector(".cm-theme-toggle").getBoundingClientRect();
+                                const others = [...nav.querySelectorAll("a, button")].filter((el) => !el.classList.contains("cm-theme-toggle") && shown(el)).map((el) => el.getBoundingClientRect());
+                                return {
+                                    menu: [...nav.querySelectorAll(".cm-menu-btn")].some(shown),
+                                    cart: [...nav.querySelectorAll(".cm-cart-link")].some(shown),
+                                    closeHeader: [...nav.querySelectorAll(".offcanvas-header")].some(shown),
+                                    backdrop: document.querySelectorAll(".offcanvas-backdrop").length,
+                                    t: { w: t.width, h: t.height, r: t.right },
+                                    otherRight: Math.max(0, ...others.map((r) => r.right)),
+                                    heights: [...nav.querySelectorAll(".nav-link")].map((a) => Math.round(a.getBoundingClientRect().height)),
+                                    count: document.querySelectorAll(".cm-theme-toggle").length,
+                                };
+                            })()`);
+                            check(
+                                `${role} (desktop): no menu button, cart icon, drawer header or backdrop; drawer is position ${b.drawerPosition}; links ${LINKS[role].join(" / ")}`,
+                                !pieces.menu &&
+                                    !pieces.cart &&
+                                    !pieces.closeHeader &&
+                                    pieces.backdrop === 0 &&
+                                    b.drawerPosition === "static" &&
+                                    same(names, LINKS[role]),
+                                JSON.stringify({ pieces, names }),
+                            );
+                            check(
+                                `${role} (desktop): the theme switch is the one rightmost 44x44 item; links 44px+ high`,
+                                pieces.count === 1 &&
+                                    pieces.t.r >= pieces.otherRight &&
+                                    near(pieces.t.w, 44) &&
+                                    near(pieces.t.h, 44) &&
+                                    pieces.heights.every((h) => h >= 44),
+                                JSON.stringify(pieces),
+                            );
+                            await snap(`nav-closed-${role}`);
+                        }
+                    }
+
+                    // Shopper B: an empty cart shows the icon and no pill (390).
+                    if (phone) {
+                        await signAs(tokenB);
+                        await open("/");
+                        const b = await bar();
+                        const gaps = barOk(b, "shopper", 0);
+                        check(
+                            "shopper with no cart (404): cart icon, no pill",
+                            gaps.length === 0,
+                            gaps.length ? gaps.join("; ") : JSON.stringify(b.cart),
+                        );
+                        await snap("nav-closed-shopper-empty");
+
+                        // AC8: the same bar on every route.
+                        const stops = [
+                            ["guest", null, ["/", "/login", "/nope"]],
+                            ["shopper", tokenA, ["/", "/cart", "/nope"]],
+                            ["admin", adminAuth.token, ["/", "/admin", "/nope"]],
+                        ];
+                        for (const [role, token, paths] of stops) {
+                            await signAs(token);
+                            const seen = [];
+                            for (const path of paths) {
+                                await open(path);
+                                const bb = await bar();
+                                const gaps = barOk(bb, role, role === "shopper" ? 3 : 0);
+                                seen.push({ path: await page.run(`location.pathname`), gaps });
+                            }
+                            check(
+                                `${role}: the same bar on ${paths.join(", ")}`,
+                                seen.every((x) => x.gaps.length === 0),
+                                JSON.stringify(seen),
+                            );
+                        }
+                    }
+                }
+
+                checks.push({
+                    check: "no console errors during the flow",
+                    ok: page.consoleErrors.length === 0,
+                    detail: `${page.consoleErrors.length}`,
+                });
+                return { width, ok: checks.every((x) => x.ok), checks, screenshots };
+            } finally {
+                if (product?._id) await adminCall("PATCH", `/products/${product._id}/archive`);
+                net.close();
+                await page.run(`localStorage.clear()`).catch(() => {});
             }
         },
     },
@@ -6598,11 +7143,21 @@ const flows = {
                                 (x) => x.href === "/cart" || /navbar-toggler/.test(x.cls),
                             );
                             if (hasNav && seen.some((x) => /cm-theme-toggle/.test(x.cls))) break;
+                            // ECA-33: below 768px the bar holds the cart icon and the menu button; the
+                            // switch is inside the closed drawer and is not reachable.
+                            if (
+                                width < 768 &&
+                                seen.some((x) => /cm-cart-link/.test(x.cls)) &&
+                                seen.some((x) => /cm-menu-btn/.test(x.cls))
+                            )
+                                break;
                         }
-                        // Below 992px the nav is collapsed, so the Cart link is not tabbable: its toggler stands in.
+                        // Below 768px the links sit in the closed drawer: the bar's menu button stands in for
+                        // the Cart link, and the cart icon is checked too. The switch is only checked from 768px.
                         const navCart = seen.find(
                             (f) => f.href === "/cart" || /navbar-toggler/.test(f.cls),
                         );
+                        const cartIcon = seen.find((f) => /cm-cart-link/.test(f.cls));
                         const toggle = seen.find((f) => /cm-theme-toggle/.test(f.cls));
                         await page.run(`document.querySelector(".cm-order-placed h1").focus()`);
                         const onTitle = await focusState();
@@ -6615,17 +7170,19 @@ const flows = {
                             JSON.stringify({ initial, onTitle }),
                         );
                         check(
-                            "ECA-32 AC3: with the keyboard, KEEP SHOPPING (a.btn-primary), the nav Cart link (the menu button below 992px) and the theme switch match :focus-visible and keep the paper-cut rim (box-shadow equals var(--rim))",
+                            "ECA-32 AC3: with the keyboard, KEEP SHOPPING (a.btn-primary), the nav Cart link (the menu button and the cart icon below 768px; the theme switch from 768px) match :focus-visible and keep the paper-cut rim (box-shadow equals var(--rim))",
                             onKeep.tag === "A" &&
                                 /btn-primary/.test(onKeep.cls) &&
                                 ring(onKeep) &&
                                 !!navCart &&
                                 ring(navCart) &&
-                                !!toggle &&
-                                ring(toggle),
+                                (width < 768
+                                    ? !!cartIcon && ring(cartIcon)
+                                    : !!toggle && ring(toggle)),
                             JSON.stringify({
                                 onKeep,
                                 navCart: navCart ?? null,
+                                cartIcon: cartIcon ?? null,
                                 toggle: toggle ?? null,
                                 seen: seen.map((f) => f.cls || f.tag),
                             }),

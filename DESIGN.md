@@ -382,6 +382,10 @@ Keep text minimal: layout explains the action. Approved lines:
   (above a held CHECK OUT), **"Limited supply: max 5"** (at the cap of 5 per product).
   While a cart row cannot load, ORDER SUMMARY Items and TOTAL show **"—"** (no amount; ECA-30R2, Kenneth F2 B).
 
+- Mobile nav (ECA-33), accessible names only (no visible text): **"Open menu"** (the bar's menu button),
+  **"Close menu"** (the same button inside the open drawer). The cart icon link beside the menu button is
+  named with the existing word "Cart".
+
 Don't add counts ("6 matcha", "7 products · 6 active"), repeated taglines or
 helper text beyond these. Field labels and error messages are always allowed.
 

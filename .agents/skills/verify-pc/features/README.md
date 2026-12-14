@@ -10,3 +10,4 @@
 | `/login`               | [Log in, session, role nav and footer](login.md)                 | ECA-11, ECA-31                                         |
 | `/admin`               | [Admin products list](admin-products.md)                         | ECA-11, ECA-14, ECA-15, ECA-17                         |
 | every route            | [Theme switch in the nav and 1920px page width](theme.md)        | ECA-9                                                  |
+| every route            | [Mobile nav: bar, cart count and right drawer](nav.md)           | ECA-33                                                 |
