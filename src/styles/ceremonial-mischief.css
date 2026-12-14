@@ -90,6 +90,8 @@ body {
 :focus-visible,
 .btn:focus-visible,
 .navbar-toggler:focus-visible,
+.cm-menu-btn:focus-visible,
+.cm-cart-link:focus-visible,
 .nav-link:focus-visible,
 .cm-theme-toggle:focus-visible {
     outline: none;
@@ -224,19 +226,19 @@ body {
     background: currentColor;
 }
 
-.cm-nav .navbar-toggler {
-    height: 71px;
+/* Menu button: the navbar one and the drawer's close button share this box (44x44) and glyph. */
+.cm-menu-btn {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
     padding: 0;
     border: 0;
-    color: var(--primary);
-}
-
-.cm-nav .navbar-toggler-icon {
-    width: 28px;
-    height: 14px;
-    background: currentColor;
-    -webkit-mask: url("../assets/menu.svg") no-repeat center / 28px 14px;
-    mask: url("../assets/menu.svg") no-repeat center / 28px 14px;
+    background: none;
+    color: var(--text);
+    font-size: 2rem;
+    line-height: 1;
 }
 
 /* Origin highlight: Wash bar behind tracked origin text. */
@@ -464,16 +466,6 @@ body {
         --cm-margin: 20px;
     }
 
-    .cm-nav .navbar-nav {
-        gap: 0;
-        padding: 8px 0 16px;
-    }
-
-    .cm-nav .nav-link {
-        align-self: flex-start;
-        padding: 16px 0;
-    }
-
     .display {
         font-size: 4rem;
     }
@@ -520,8 +512,8 @@ body {
     padding-inline: var(--cm-margin);
 }
 
-/* Theme switch: last item in the nav row, 44x44 hit area. On phones the row is brand, hamburger,
-   toggle; the links panel wraps below. */
+/* Theme switch: last item after the links, 44x44 hit area. From 768px it sits at the end of the
+   nav row; below that it is in the drawer under the links. */
 .cm-theme-toggle {
     display: grid;
     place-items: center;
@@ -547,24 +539,109 @@ body {
     }
 }
 
+/* Phone bar (64px with its border): brand, cart icon + count (shoppers), menu button at the right
+   edge. The links and the theme switch live in the drawer. */
 @media (max-width: 767.98px) {
+    .cm-nav {
+        min-height: 64px;
+    }
+
+    .cm-nav-inner {
+        flex-wrap: nowrap;
+        height: 63px;
+        padding-block: 10px 9px;
+    }
+
     .cm-nav-inner .navbar-brand {
-        order: 1;
         margin-right: auto;
     }
 
-    .cm-nav-inner .navbar-toggler {
-        order: 2;
-        margin-right: 12px;
+    .cm-cart-link {
+        margin-right: 4px;
     }
 
-    .cm-nav-inner .cm-theme-toggle {
-        order: 3;
+    .cm-brand-name {
+        font-size: 1.375rem;
     }
 
-    .cm-nav-inner .navbar-collapse {
-        order: 4;
+    .cm-brand-mark {
+        font-size: 0.75rem;
     }
+
+    .cm-drawer {
+        --bs-offcanvas-width: min(400px, calc(100vw - 80px));
+        --bs-offcanvas-bg: var(--surface);
+        --bs-offcanvas-color: var(--text);
+        --bs-offcanvas-border-width: 0;
+        --bs-offcanvas-padding-x: var(--cm-margin);
+        --bs-offcanvas-padding-y: 0;
+    }
+
+    .cm-drawer .offcanvas-header {
+        height: 64px;
+        align-items: flex-start;
+        justify-content: flex-end;
+        padding-top: 10px;
+    }
+
+    .cm-drawer .offcanvas-body {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 4px 24px 24px;
+    }
+
+    .cm-drawer .navbar-nav {
+        align-self: stretch;
+        gap: 0;
+        padding: 0;
+    }
+
+    .cm-drawer .nav-link {
+        align-self: flex-start;
+        min-height: 80px;
+        padding: 0 4px;
+    }
+
+    .cm-drawer .nav-link.router-link-exact-active::after {
+        display: none;
+    }
+
+    .cm-drawer .cm-cart-count {
+        display: none;
+    }
+
+    .cm-drawer .cm-theme-toggle {
+        margin-top: 14px;
+    }
+}
+
+@media (min-width: 768px) {
+    .cm-nav-inner .offcanvas-body {
+        align-items: center;
+    }
+}
+
+/* Cart icon + count beside the menu button (phones, shoppers). */
+.cm-cart-link {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 1.5rem;
+    line-height: 1;
+    color: var(--text);
+    text-decoration: none;
+}
+
+/* The drawer's scrim: 40% Primary Deep (DESIGN.md Elevation). */
+.offcanvas-backdrop {
+    background-color: var(--primary-deep);
+}
+
+.offcanvas-backdrop.show {
+    opacity: 0.4;
 }
 
 .cm-footer {

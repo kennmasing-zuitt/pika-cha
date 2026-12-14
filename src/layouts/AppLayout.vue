@@ -1,4 +1,5 @@
 <script setup>
+    import { Offcanvas } from "bootstrap";
     import { computed, useTemplateRef, watch } from "vue";
     import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
     import ThemeToggle from "../components/ThemeToggle.vue";
@@ -22,13 +23,15 @@
         auth.logout();
         await router.push({ name: "Login" });
     }
+
+    // Below 768px the links live in a right-side drawer (Bootstrap offcanvas); from 768px up
+    // Bootstrap makes the same element a static, inline row. A route change closes the drawer.
     const menu = useTemplateRef("menu");
-    const toggler = useTemplateRef("toggler");
 
     watch(
         () => route.fullPath,
         () => {
-            if (menu.value?.classList.contains("show")) toggler.value.click();
+            if (menu.value) Offcanvas.getInstance(menu.value)?.hide();
         },
     );
 </script>
@@ -40,34 +43,68 @@
                 <span class="cm-brand-name">Pika Cha</span>
                 <span class="cm-brand-mark" aria-hidden="true">抹茶</span>
             </RouterLink>
+            <RouterLink
+                v-if="auth.role === 'shopper'"
+                class="cm-cart-link d-md-none"
+                to="/cart"
+                aria-label="Cart"
+            >
+                <i class="bi bi-cart" aria-hidden="true"></i
+                ><span v-if="cart.count > 0" class="cm-cart-count">{{ cart.count }}</span>
+            </RouterLink>
             <button
-                ref="toggler"
-                class="navbar-toggler"
+                class="navbar-toggler cm-menu-btn"
                 type="button"
-                data-bs-toggle="collapse"
+                data-bs-toggle="offcanvas"
                 data-bs-target="#main-nav"
                 aria-controls="main-nav"
-                aria-expanded="false"
-                aria-label="Toggle navigation"
+                aria-label="Open menu"
             >
-                <span class="navbar-toggler-icon"></span>
+                <i class="bi bi-list" aria-hidden="true"></i>
             </button>
-            <div id="main-nav" ref="menu" class="collapse navbar-collapse justify-content-end">
-                <div class="navbar-nav">
-                    <RouterLink v-for="link in links" :key="link.to" class="nav-link" :to="link.to"
-                        >{{ link.text
-                        }}<span
-                            v-if="link.to === '/cart' && cart.count > 0"
-                            class="cm-cart-count"
-                            >{{ cart.count }}</span
-                        ></RouterLink
+            <div
+                id="main-nav"
+                ref="menu"
+                class="offcanvas offcanvas-end cm-drawer"
+                tabindex="-1"
+                aria-label="Main"
+            >
+                <div class="offcanvas-header d-md-none">
+                    <button
+                        class="cm-menu-btn"
+                        type="button"
+                        data-bs-dismiss="offcanvas"
+                        aria-label="Close menu"
                     >
-                    <button v-if="auth.isLoggedIn" type="button" class="nav-link" @click="logout">
-                        Log out
+                        <i class="bi bi-list" aria-hidden="true"></i>
                     </button>
                 </div>
+                <div class="offcanvas-body justify-content-md-end">
+                    <div class="navbar-nav">
+                        <RouterLink
+                            v-for="link in links"
+                            :key="link.to"
+                            class="nav-link"
+                            :to="link.to"
+                            >{{ link.text
+                            }}<span
+                                v-if="link.to === '/cart' && cart.count > 0"
+                                class="cm-cart-count"
+                                >{{ cart.count }}</span
+                            ></RouterLink
+                        >
+                        <button
+                            v-if="auth.isLoggedIn"
+                            type="button"
+                            class="nav-link"
+                            @click="logout"
+                        >
+                            Log out
+                        </button>
+                    </div>
+                    <ThemeToggle />
+                </div>
             </div>
-            <ThemeToggle />
         </div>
     </nav>
     <div class="container-max">

@@ -36,7 +36,8 @@ and a clean server checkout. After editing `src/`, `doctor` fails until `down` +
   list equals the API's names, approved copy, no sideways scroll, no console errors.
 - `flow notfound --width 390,1440`: unknown path `/nope`, h1 `404` inside `main`, nav and footer present,
   not flush left, no sideways scroll.
-- `flow theme --width 390,1440`: theme toggle on `/` and `/nope` (rightmost, 44x44, labelled), click flips and survives reload,
+- `flow nav --width 390,1440` (ECA-33): phone bar (cart icon + count beside the menu button), right drawer, three ways to close it with focus return, desktop row unchanged; light and dark; shots `nav-closed-<role>-<w>`, `nav-drawer-<role>-390`.
+- `flow theme --width 390,1440`: theme toggle on `/` and `/nope` (rightmost, 44x44, labelled; at 390 inside the opened drawer), click flips and survives reload,
   device default both ways, no wrong theme while loading, dark colour values; shots `theme-light-<w>`, `theme-dark-<w>`.
 - `flow cart --width 390,800,1440`: add to cart on the product page with a fresh registered shopper against the local server
   (POST body, banner, VIEW CART, 8:4 row, navbar badge 2 then 3, reload), guest and seed admin views, and the cart page

@@ -1,5 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { Offcanvas } from "bootstrap";
 import { beforeEach, describe, expect, it } from "vitest";
 import { RouterView, createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../api.js";
@@ -47,18 +48,20 @@ async function open(path, { token, details, cart } = {}) {
     return { wrapper, router };
 }
 
+// The links and the theme switch live in the drawer body (an inline row from 768px up).
+const lastInDrawer = (wrapper) =>
+    wrapper.find("#main-nav .offcanvas-body").element.lastElementChild;
+
 const navLinks = (wrapper) =>
     wrapper
         .findAll(".cm-nav .navbar-nav > *")
         .map((el) => [el.text(), el.attributes("href") ?? null]);
 
 describe("AppLayout", () => {
-    it.each(["/", "/nope"])("renders the theme toggle last in the nav on %s", async (path) => {
+    it.each(["/", "/nope"])("renders the theme toggle last in the drawer on %s", async (path) => {
         const { wrapper } = await open(path);
-        const inner = wrapper.find(".cm-nav-inner");
         expect(wrapper.findComponent(AppLayout).exists()).toBe(true);
-        const last = inner.element.lastElementChild;
-        expect(last.classList.contains("cm-theme-toggle")).toBe(true);
+        expect(lastInDrawer(wrapper).classList.contains("cm-theme-toggle")).toBe(true);
         expect(wrapper.findAll(".cm-theme-toggle")).toHaveLength(1);
     });
 
@@ -69,9 +72,7 @@ describe("AppLayout", () => {
             ["Log in", "/login"],
             ["Register", "/register"],
         ]);
-        expect(wrapper.find(".cm-nav-inner").element.lastElementChild.className).toContain(
-            "cm-theme-toggle",
-        );
+        expect(lastInDrawer(wrapper).className).toContain("cm-theme-toggle");
     });
 
     it("shopper: Shop, Cart, Log out", async () => {
@@ -83,9 +84,7 @@ describe("AppLayout", () => {
         ]);
         const out = wrapper.find(".cm-nav button.nav-link");
         expect(out.attributes("type")).toBe("button");
-        expect(wrapper.find(".cm-nav-inner").element.lastElementChild.className).toContain(
-            "cm-theme-toggle",
-        );
+        expect(lastInDrawer(wrapper).className).toContain("cm-theme-toggle");
     });
 
     it("shows the total quantity next to Cart (2 + 1 = 3)", async () => {
@@ -98,6 +97,7 @@ describe("AppLayout", () => {
             .findAll(".cm-nav .nav-link")
             .find((a) => a.attributes("href") === "/cart");
         expect(cart.find(".cm-cart-count").text()).toBe("3");
+        expect(wrapper.find(".cm-cart-link .cm-cart-count").text()).toBe("3");
     });
 
     it("hides the count badge after the cart is cleared", async () => {
@@ -106,7 +106,7 @@ describe("AppLayout", () => {
             details: shopperDetails,
             cart: { status: 200, data: cartWithItems200 },
         });
-        expect(wrapper.find(".cm-cart-count").text()).toBe("3");
+        expect(wrapper.findAll(".cm-cart-count").map((el) => el.text())).toEqual(["3", "3"]);
         api.defaults.adapter = fakeAdapter({
             "PUT /cart/clear-cart": { status: 200, data: cleared200 },
             "GET /cart/get-cart": { status: 200, data: { cart: cleared200.cart } },
@@ -122,7 +122,7 @@ describe("AppLayout", () => {
             details: shopperDetails,
             cart: { status: 200, data: cartWithItems200 },
         });
-        expect(wrapper.find(".cm-cart-count").text()).toBe("3");
+        expect(wrapper.findAll(".cm-cart-count").map((el) => el.text())).toEqual(["3", "3"]);
         api.defaults.adapter = fakeAdapter({
             "POST /orders/checkout": { status: 201, data: checkedOut201 },
             "PUT /cart/clear-cart": { status: 200, data: cleared200 },
@@ -140,6 +140,12 @@ describe("AppLayout", () => {
     ])("shows no count badge for %s", async (_who, options) => {
         const { wrapper } = await open("/", options);
         expect(wrapper.find(".cm-cart-count").exists()).toBe(false);
+    });
+
+    it("keeps the cart icon without a pill when a shopper's cart is empty", async () => {
+        const { wrapper } = await open("/", { token: "T", details: shopperDetails });
+        expect(wrapper.find(".cm-cart-link").exists()).toBe(true);
+        expect(wrapper.find(".cm-cart-link .cm-cart-count").exists()).toBe(false);
     });
 
     it("admin: Shop, Dashboard, Log out", async () => {
@@ -196,5 +202,109 @@ describe("AppLayout", () => {
         expect(wrapper.find("nav .container-max").exists()).toBe(true);
         expect(wrapper.find(".container-max > main").exists()).toBe(true);
         expect(wrapper.find("footer .container-max").exists()).toBe(true);
+    });
+});
+
+describe("AppLayout phone bar and drawer", () => {
+    const withCart = {
+        token: "T",
+        details: shopperDetails,
+        cart: { status: 200, data: cartWithItems200 },
+    };
+
+    it("shopper: cart icon with the count 3, named Cart, before the menu button, phones only", async () => {
+        const { wrapper } = await open("/", withCart);
+        const link = wrapper.find(".cm-nav-inner > .cm-cart-link");
+        expect(link.attributes("href")).toBe("/cart");
+        expect(link.attributes("aria-label")).toBe("Cart");
+        expect(link.find("i.bi-cart").exists()).toBe(true);
+        expect(link.find(".cm-cart-count").text()).toBe("3");
+        expect(link.classes()).toContain("d-md-none");
+        const kids = [...wrapper.find(".cm-nav-inner").element.children];
+        expect(kids.indexOf(link.element)).toBeLessThan(
+            kids.indexOf(wrapper.find(".cm-menu-btn").element),
+        );
+    });
+
+    it.each([
+        ["a guest", {}],
+        ["an admin", { token: "T", details: adminDetails }],
+    ])("%s gets no cart icon in the bar", async (_who, options) => {
+        const { wrapper } = await open("/", options);
+        expect(wrapper.find(".cm-cart-link").exists()).toBe(false);
+    });
+
+    it.each([
+        ["a guest", {}],
+        ["an admin", { token: "T", details: adminDetails }],
+        ["a shopper", { token: "T", details: shopperDetails }],
+    ])("%s has the menu button wired to the drawer", async (_who, options) => {
+        const { wrapper } = await open("/", options);
+        const button = wrapper.find(".navbar-toggler.cm-menu-btn");
+        expect(button.attributes("aria-label")).toBe("Open menu");
+        expect(button.attributes("data-bs-toggle")).toBe("offcanvas");
+        expect(button.attributes("data-bs-target")).toBe("#main-nav");
+        const drawer = wrapper.find("#main-nav");
+        expect(drawer.classes()).toEqual(expect.arrayContaining(["offcanvas", "offcanvas-end"]));
+        const close = drawer.find(".offcanvas-header .cm-menu-btn");
+        expect(close.attributes("aria-label")).toBe("Close menu");
+        expect(close.attributes("data-bs-dismiss")).toBe("offcanvas");
+    });
+
+    describe("drawer behaviour", () => {
+        // Bootstrap finds the drawer by id in the document, so mount into document.body. jsdom has no
+        // CSS transitions: Bootstrap's own shown/hidden events say when it has finished.
+        async function openDrawer() {
+            localStorage.setItem("token", "T");
+            api.defaults.adapter = adapter(200, shopperDetails, {
+                status: 200,
+                data: cartWithItems200,
+            });
+            const pinia = createPinia();
+            setActivePinia(pinia);
+            const router = installGuards(createRouter({ history: createMemoryHistory(), routes }));
+            router.push("/");
+            await router.isReady();
+            const wrapper = mount(RouterView, {
+                attachTo: document.body,
+                global: { plugins: [pinia, router] },
+            });
+            await flushPromises();
+            const el = document.getElementById("main-nav");
+            await once(el, "shown.bs.offcanvas", () => Offcanvas.getOrCreateInstance(el).show());
+            return { wrapper, router, el };
+        }
+
+        const once = (el, event, act) =>
+            new Promise((resolve) => {
+                el.addEventListener(event, resolve, { once: true });
+                act();
+            });
+
+        it("opens with .show and closes on Escape", async () => {
+            const { wrapper, el } = await openDrawer();
+            expect(el.classList.contains("show")).toBe(true);
+            await once(el, "hidden.bs.offcanvas", () =>
+                el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+            );
+            expect(el.classList.contains("show")).toBe(false);
+            wrapper.unmount();
+        });
+
+        it("closes on the drawer's own menu button", async () => {
+            const { wrapper, el } = await openDrawer();
+            await once(el, "hidden.bs.offcanvas", () =>
+                el.querySelector("[data-bs-dismiss]").click(),
+            );
+            expect(el.classList.contains("show")).toBe(false);
+            wrapper.unmount();
+        });
+
+        it("closes on a route change", async () => {
+            const { wrapper, router, el } = await openDrawer();
+            await once(el, "hidden.bs.offcanvas", () => router.push("/nope"));
+            expect(el.classList.contains("show")).toBe(false);
+            wrapper.unmount();
+        });
     });
 });
