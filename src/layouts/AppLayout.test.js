@@ -75,11 +75,13 @@ describe("AppLayout", () => {
         expect(lastInDrawer(wrapper).className).toContain("cm-theme-toggle");
     });
 
-    it("shopper: Shop, Cart, Log out", async () => {
+    it("shopper: Shop, Cart, Orders, Profile, Log out, then the theme toggle", async () => {
         const { wrapper } = await open("/", { token: "T", details: shopperDetails });
         expect(navLinks(wrapper)).toEqual([
             ["Shop", "/"],
             ["Cart", "/cart"],
+            ["Orders", "/orders"],
+            ["Profile", "/profile"],
             ["Log out", null],
         ]);
         const out = wrapper.find(".cm-nav button.nav-link");
@@ -148,13 +150,16 @@ describe("AppLayout", () => {
         expect(wrapper.find(".cm-cart-link .cm-cart-count").exists()).toBe(false);
     });
 
-    it("admin: Shop, the Dashboard menu, Log out, and no cart", async () => {
+    it("admin: Shop, the Dashboard menu, Profile, Log out, and no cart or Orders link", async () => {
         const { wrapper } = await open("/", { token: "T", details: adminDetails });
         const items = wrapper.findAll(".cm-nav .navbar-nav > *");
-        expect(items).toHaveLength(3);
+        expect(items).toHaveLength(4);
         expect(items[0].attributes("href")).toBe("/");
         expect(items[1].classes()).toContain("cm-dash");
-        expect(items[2].text()).toBe("Log out");
+        expect(items[2].attributes("href")).toBe("/profile");
+        expect(items[2].text()).toBe("Profile");
+        expect(items[3].text()).toBe("Log out");
+        expect(wrapper.find('.cm-nav a[href="/orders"]').exists()).toBe(false);
         expect(
             wrapper.findAll(".cm-dash-link").map((a) => [a.text(), a.attributes("href")]),
         ).toEqual([
@@ -258,6 +263,21 @@ describe("AppLayout phone bar and drawer", () => {
         const close = drawer.find(".offcanvas-header .cm-menu-btn");
         expect(close.attributes("aria-label")).toBe("Close menu");
         expect(close.attributes("data-bs-dismiss")).toBe("offcanvas");
+    });
+
+    it("the drawer and the 768px+ row are one element: Orders and Profile sit in it, nothing sits under the bar", async () => {
+        const { wrapper } = await open("/", withCart);
+        const drawer = wrapper.find("#main-nav");
+        expect(drawer.findAll(".navbar-nav a").map((a) => a.text().replace(/\d+$/, ""))).toEqual([
+            "Shop",
+            "Cart",
+            "Orders",
+            "Profile",
+        ]);
+        expect(wrapper.findAll(".cm-nav a").filter((a) => a.text() === "Orders")).toHaveLength(1);
+        expect([...wrapper.find(".cm-nav-inner").element.children]).toHaveLength(4);
+        expect(wrapper.find(".cm-nav .cm-strip").exists()).toBe(false);
+        expect(lastInDrawer(wrapper).className).toContain("cm-theme-toggle");
     });
 
     describe("drawer behaviour", () => {

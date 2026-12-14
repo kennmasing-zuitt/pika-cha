@@ -8,7 +8,7 @@
 - Reload: the saved token is checked once per page load (`auth.restore()` in the router guard). 401/403/404 clear it; other errors keep it.
 - `/login?registered=1`: success notice "Account created. Log in to continue." (`data-state="registered"`, `role=status`), between the h1 and EMAIL, hidden on submit.
 - Logged-in guard (ECA-31): `/login` and `/register` carry `meta.guestOnly`; a logged-in shopper is sent to `/`, an admin to the route named `Dashboard` (`/dashboard`, ECA-34). No redirect screen. Guests open both.
-- Nav per role (theme toggle always last): guest Shop / Log in / Register; shopper Shop / Cart / Log out; admin Shop / Dashboard (a menu: Products, Orders, Users) / Log out. Brand "Pika Cha" + 抹茶.
+- Nav per role (theme toggle always last): guest Shop / Log in / Register; shopper Shop / Cart / Orders / Profile / Log out; admin Shop / Dashboard (a menu: Products, Orders, Users) / Profile / Log out. Brand "Pika Cha" + 抹茶.
 - Footer: wordmark, approved line, 一期一会, "© 2026 PIKA CHA".
 - `/dashboard` is admin-only: a guest is sent to `/login`, a shopper to `/`. `/admin` redirects to it (the admin typing `/admin` ends on `/dashboard`).
 

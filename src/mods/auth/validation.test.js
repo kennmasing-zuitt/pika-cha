@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { LOGIN_MESSAGES, MESSAGES, validateLogin, validateRegister } from "./validation.js";
+import {
+    LOGIN_MESSAGES,
+    MESSAGES,
+    PASSWORD_CHANGE_MESSAGES,
+    validateLogin,
+    validatePasswordChange,
+    validateRegister,
+} from "./validation.js";
 
 const valid = {
     firstName: "Ada",
@@ -75,5 +82,48 @@ describe("validateLogin", () => {
 
     it("leaves the email format to the server", () => {
         expect(validateLogin({ email: "nope", password: "abcdefgh" })).toEqual({});
+    });
+});
+
+describe("validatePasswordChange", () => {
+    const ok = { currentPassword: "oldpass12", newPassword: "longenough1", confirm: "longenough1" };
+
+    it("accepts a current password, a new one of 8 or more and a matching confirm", () => {
+        expect(validatePasswordChange(ok)).toEqual({});
+        expect(
+            validatePasswordChange({ ...ok, newPassword: "12345678", confirm: "12345678" }),
+        ).toEqual({});
+    });
+
+    it("asks for the current password when it is empty", () => {
+        expect(validatePasswordChange({ ...ok, currentPassword: "" })).toEqual({
+            currentPassword: PASSWORD_CHANGE_MESSAGES.currentPassword,
+        });
+    });
+
+    it("rejects a new password of 7 characters (and a confirm that matches it is fine)", () => {
+        expect(
+            validatePasswordChange({ ...ok, newPassword: "1234567", confirm: "1234567" }),
+        ).toEqual({
+            newPassword: PASSWORD_CHANGE_MESSAGES.newPassword,
+        });
+    });
+
+    it("rejects a confirm that differs or is empty", () => {
+        expect(validatePasswordChange({ ...ok, confirm: "longenough2" })).toEqual({
+            confirm: PASSWORD_CHANGE_MESSAGES.confirm,
+        });
+        expect(validatePasswordChange({ ...ok, newPassword: "", confirm: "" })).toEqual({
+            newPassword: PASSWORD_CHANGE_MESSAGES.newPassword,
+            confirm: PASSWORD_CHANGE_MESSAGES.confirm,
+        });
+    });
+
+    it("copes with missing values", () => {
+        expect(Object.keys(validatePasswordChange({}))).toEqual([
+            "currentPassword",
+            "newPassword",
+            "confirm",
+        ]);
     });
 });

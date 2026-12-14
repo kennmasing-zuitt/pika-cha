@@ -3,6 +3,7 @@
     import heroBowl from "../../../assets/hero-bowl-light.jpg";
     import { messageOf } from "../../../lib/apiError.js";
     import { listActive } from "../catalog.api.js";
+    import FeaturedSection from "../components/FeaturedSection.vue";
     import ProductCard from "../components/ProductCard.vue";
 
     const products = ref([]);
@@ -29,6 +30,7 @@
         </div>
         <img class="cm-hero-bowl" :src="heroBowl" alt="" />
     </section>
+    <FeaturedSection v-if="!error" :products="products" />
     <section class="cm-catalog" :aria-busy="loading">
         <h2 class="h-anton cm-catalog-title">Shop all</h2>
         <p v-if="error" class="cm-error" role="alert">{{ error }}</p>

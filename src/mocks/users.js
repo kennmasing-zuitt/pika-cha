@@ -49,3 +49,8 @@ export const adminDetails = {
 // auth.js verify: a bad token is 403 with the jsonwebtoken message.
 export const badToken403 = { auth: "Failed", message: "invalid signature" };
 export const userNotFound404 = { message: "User not found" };
+
+// PATCH /users/update-password (controllers/user.js updatePassword): checked in this order, nothing changes on 401/400.
+export const updatePassword200 = { message: "Password reset successfully" };
+export const updatePassword401 = { message: "Current password is wrong." };
+export const updatePassword400 = { message: "Password must be at least 8 characters long" };

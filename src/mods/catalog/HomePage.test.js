@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../../api.js";
 import { fakeAdapter, pendingAdapter } from "../../mocks/http.js";
-import { activeProducts, archivedProduct, serverError } from "../../mocks/products.js";
+import {
+    activeProducts,
+    archivedProduct,
+    featuredProducts,
+    serverError,
+} from "../../mocks/products.js";
 import HomePage from "./pages/HomePage.vue";
 
 const original = api.defaults.adapter;
@@ -33,7 +38,7 @@ describe("HomePage", () => {
         serve(200, activeProducts);
         const wrapper = await mountHome();
         await flushPromises();
-        const cards = wrapper.findAll(".cm-product-card");
+        const cards = wrapper.findAll(".cm-product-grid .cm-product-card");
         expect(cards).toHaveLength(activeProducts.length);
         cards.forEach((card, i) => {
             expect(card.find(".cm-product-name").text()).toBe(activeProducts[i].name);
@@ -48,16 +53,16 @@ describe("HomePage", () => {
         serve(200, activeProducts);
         const wrapper = await mountHome();
         await flushPromises();
-        expect(wrapper.findAll(".cm-product-card").map((c) => c.attributes("href"))).toEqual(
-            activeProducts.map((p) => `/products/${p._id}`),
-        );
+        expect(
+            wrapper.findAll(".cm-product-grid .cm-product-card").map((c) => c.attributes("href")),
+        ).toEqual(activeProducts.map((p) => `/products/${p._id}`));
     });
 
     it("drops an archived product that comes back in the response", async () => {
         serve(200, [...activeProducts, archivedProduct]);
         const wrapper = await mountHome();
         await flushPromises();
-        const names = wrapper.findAll(".cm-product-name").map((n) => n.text());
+        const names = wrapper.findAll(".cm-product-grid .cm-product-name").map((n) => n.text());
         expect(names).toEqual(activeProducts.map((p) => p.name));
         expect(wrapper.text()).not.toContain(archivedProduct.name);
     });
@@ -91,5 +96,33 @@ describe("HomePage", () => {
         await flushPromises();
         expect(wrapper.find(".cm-product-grid").exists()).toBe(false);
         expect(wrapper.find("[role=alert]").exists()).toBe(false);
+    });
+
+    it("shows FEATURED with the 3 newest active products above Shop all, and the grid still lists all", async () => {
+        serve(200, featuredProducts);
+        const wrapper = await mountHome();
+        await flushPromises();
+        const headings = wrapper.findAll("section h2").map((h) => h.text());
+        expect(headings).toEqual(["Featured", "Shop all"]);
+        const featured = wrapper.find(".cm-featured");
+        expect(featured.findAll(".cm-product-name").map((n) => n.text())).toEqual([
+            "Newest",
+            "Second",
+            "Third",
+        ]);
+        expect(wrapper.findAll(".cm-product-grid .cm-product-card")).toHaveLength(5);
+        const order = wrapper.html();
+        expect(order.indexOf("cm-featured")).toBeLessThan(order.indexOf("cm-catalog"));
+    });
+
+    it("hides FEATURED with no products and on an error", async () => {
+        serve(200, []);
+        let wrapper = await mountHome();
+        await flushPromises();
+        expect(wrapper.find(".cm-featured").exists()).toBe(false);
+        serve(500, serverError);
+        wrapper = await mountHome();
+        await flushPromises();
+        expect(wrapper.find(".cm-featured").exists()).toBe(false);
     });
 });

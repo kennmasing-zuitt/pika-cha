@@ -370,7 +370,7 @@ const flows = {
 
                 const api = await (await fetch(`${base}/products/active`)).json();
                 const shown = await page.run(
-                    `[...document.querySelectorAll("main .cm-product-name")].map((el) => el.textContent.trim())`,
+                    `[...document.querySelectorAll("main .cm-product-grid .cm-product-name")].map((el) => el.textContent.trim())`,
                 );
                 const names = api.map((p) => p.name);
                 check(
@@ -520,7 +520,7 @@ const flows = {
                         `status ${call?.status ?? "no call seen"}`,
                     );
                     const cards =
-                        await page.run(`[...document.querySelectorAll(".cm-product-card")].map((card) => {
+                        await page.run(`[...document.querySelectorAll(".cm-product-grid .cm-product-card")].map((card) => {
                         const shown = [...card.querySelectorAll("img")].filter((i) => getComputedStyle(i).display !== "none");
                         const img = shown.length === 1 ? shown[0] : null;
                         const rect = card.getBoundingClientRect();
@@ -678,7 +678,9 @@ const flows = {
                     // AC3: card 2 opens its own product.
                     const second = list[1];
                     const detailSeen = net.responses.length;
-                    await page.run(`document.querySelectorAll(".cm-product-card")[1].click()`);
+                    await page.run(
+                        `document.querySelectorAll(".cm-product-grid .cm-product-card")[1].click()`,
+                    );
                     await page.until(
                         `location.pathname === ${q(`/products/${second._id}`)}`,
                         "the second card to open its product",
@@ -2169,10 +2171,10 @@ const flows = {
                     };
                     const catalogNames = async () => {
                         await page.navigate(at("/"));
-                        await page.waitFor("main .cm-product-name", 15000);
+                        await page.waitFor("main .cm-product-grid .cm-product-name", 15000);
                         await settle(page);
                         return page.run(
-                            `[...document.querySelectorAll("main .cm-product-name")].map((el) => el.textContent.trim())`,
+                            `[...document.querySelectorAll("main .cm-product-grid .cm-product-name")].map((el) => el.textContent.trim())`,
                         );
                     };
                     const activeApi = async () => {
@@ -3880,6 +3882,763 @@ const flows = {
             }
         },
     },
+    account: {
+        about: "Account pages (ECA-35) against the local server. Guards: a guest on /profile and /orders ends on /login; the seed admin opens /profile (values equal GET /users/details) and /orders sends them to /dashboard with no GET /orders/my-orders from the page (the API answers 403); the nav shows ORDERS and PROFILE for a shopper (navbar row at 1440, drawer at 390 where a real tap on PROFILE closes it and opens /profile; the 390 bar stays 64px with the brand, cart icon and menu button and no row below; the theme switch is the rightmost item at 1440) and PROFILE only for the admin. Profile: a FRESH registered shopper (never the seed password) sees NAME, EMAIL, MOBILE NUMBER equal to GET /users/details and no password; a 640px centred column at 1440 (full width minus the gutters at 390), 44px+ inputs and button, no sideways scroll, surface and title colours are theme tokens; an empty current password, a 7-character new password and a confirm that differs show the DESIGN.md Copy lines and the browser sends no PATCH; a wrong current password sends one PATCH /users/update-password with exactly currentPassword and newPassword, the server answers 401 and the text `Current password is wrong.` shows under CURRENT PASSWORD (aria-invalid, aria-describedby, fields kept, no success line) and the old password still logs in; a valid change sends one PATCH (200), clears the fields, shows `Password changed.`, and the new password logs in while the old one answers 401. Orders: a fresh shopper (GET /orders/my-orders is 404) sees `No orders yet.` and a primary KEEP SHOPPING link to /; after two orders placed through the API the page lists them newest first, each card's date (14 Dec 2026 shape), `<name> × <n>` lines and TOTAL equal GET /orders/my-orders and GET /products/:id. Featured: four uniquely named products made with the admin API; the three FEATURED cards on / equal the top 3 of GET /products/active by createdOn (newest first), sit above Shop all, are three columns at 1440 and one at 390, and Shop all still lists every product; light and dark.",
+        async run(page, { width, state, shot }) {
+            const checks = [];
+            const screenshots = [];
+            const base = apiBase();
+            const net = await watchNetwork(state);
+            const at = (path) => new URL(path, BASE).href;
+            const q = (value) => JSON.stringify(value);
+            const json = (res) => res.json();
+            const phone = width < 768;
+            const mark = randomBytes(3).toString("hex");
+            const JSON_HEADERS = { "Content-Type": "application/json" };
+            const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+            const dateOf = new Intl.DateTimeFormat("en-GB", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+                timeZone: "UTC",
+            });
+            const call = (method, path, token, body) =>
+                fetch(`${base}${path}`, {
+                    method,
+                    headers: {
+                        ...JSON_HEADERS,
+                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                    body: body === undefined ? undefined : JSON.stringify(body),
+                });
+            const loginRes = async (credentials) => {
+                const res = await call("POST", "/users/login", undefined, credentials);
+                const body = await res.json().catch(() => ({}));
+                return { status: res.status, token: body.access };
+            };
+            const admin = await loginRes(seedLogin("admin"));
+            const made = [];
+            const make = async (letter, price) => {
+                const res = await call("POST", "/products", admin.token, {
+                    name: `ECA-35 ${letter} ${width} ${mark}`,
+                    description: `ECA-35 description ${letter} ${mark}`,
+                    price,
+                });
+                const product = await res.json();
+                made.push(product);
+                await sleep(15);
+                return product;
+            };
+            const register = async (label) => {
+                const credentials = {
+                    email: `verify-acct-${label}-${width}-${mark}@example.com`,
+                    password: randomBytes(6).toString("hex"),
+                };
+                const res = await call("POST", "/users/register", undefined, {
+                    firstName: "Verify",
+                    lastName: `Account ${label} ${mark}`,
+                    mobileNo: "09123456789",
+                    ...credentials,
+                });
+                const { token } = await loginRes(credentials);
+                return { status: res.status, token, ...credentials };
+            };
+            // One order: add the lines, check out once, empty the cart (the server does not).
+            const order = async (token, lines) => {
+                for (const [product, quantity] of lines) {
+                    await call("POST", "/cart/add-to-cart", token, {
+                        productId: product._id,
+                        quantity,
+                        subtotal: Math.round(quantity * product.price * 100) / 100,
+                    });
+                }
+                const res = await call("POST", "/orders/checkout", token);
+                await call("PUT", "/cart/clear-cart", token);
+                return res.status;
+            };
+            const where = () => page.run(`location.pathname + location.search`);
+            const text = (selector) =>
+                page.run(`document.querySelector(${q(selector)})?.textContent.trim() ?? null`);
+            const open = async (path, ready) => {
+                await page.navigate(at(path));
+                await page.waitFor(ready, 15000);
+                await settle(page);
+            };
+            const sessionAs = async (theme, token) => {
+                await page.navigate(BASE);
+                await page.run(
+                    `localStorage.clear(); localStorage.setItem("theme", ${q(theme)});` +
+                        (token ? ` localStorage.setItem("token", ${q(token)})` : ""),
+                );
+            };
+            const fill = (id, value) =>
+                page.run(`(() => {
+                    const el = document.querySelector("#profile-${id}");
+                    el.value = ${q(value)};
+                    el.dispatchEvent(new Event("input", { bubbles: true }));
+                })()`);
+            const fillAll = async (current, next, confirm) => {
+                await fill("currentPassword", current);
+                await fill("newPassword", next);
+                await fill("confirm", confirm);
+            };
+            const save = async () => {
+                await page.run(`document.querySelector("main form button[type=submit]").click()`);
+                await sleep(500);
+            };
+            const patches = () =>
+                net.requests.filter(
+                    (r) => r.method === "PATCH" && r.url === `${base}/users/update-password`,
+                );
+            const patchStatuses = () =>
+                net.responses
+                    .filter(
+                        (r) =>
+                            r.url === `${base}/users/update-password` &&
+                            (r.type === "Fetch" || r.type === "XHR"),
+                    )
+                    .map((r) => r.status);
+            const myOrdersRequests = () =>
+                net.requests.filter(
+                    (r) => r.url === `${base}/orders/my-orders` && r.method === "GET",
+                );
+            const tap = async (x, y) => {
+                await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+                for (const type of ["mousePressed", "mouseReleased"]) {
+                    await page.send("Input.dispatchMouseEvent", {
+                        type,
+                        x,
+                        y,
+                        button: "left",
+                        clickCount: 1,
+                    });
+                }
+                await sleep(200);
+            };
+            const centreOf = (r) => [r.x + r.w / 2, r.y + r.h / 2];
+            const rectOf = (selector) =>
+                page.run(`(() => {
+                    const el = document.querySelector(${q(selector)});
+                    if (!el) return null;
+                    const r = el.getBoundingClientRect();
+                    return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom };
+                })()`);
+            const overflow = () =>
+                page.run(
+                    `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
+                );
+            // A token's computed colour: the browser resolves `var(--name)` on a probe element.
+            const tokenColor = (name) =>
+                page.run(`(() => {
+                    const probe = document.createElement("span");
+                    probe.style.color = "var(--${name})";
+                    document.body.appendChild(probe);
+                    const colour = getComputedStyle(probe).color;
+                    probe.remove();
+                    return colour;
+                })()`);
+            const near = (a, b, tol = 1) => Math.abs(a - b) <= tol;
+            const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+            const COPY = readFileSync(join(root, "DESIGN.md"), "utf8");
+            const WORDS = {
+                wrong: "Current password is wrong.",
+                short: "Use 8 or more characters.",
+                match: "Passwords don't match.",
+                current: "Enter your current password.",
+                saved: "Password changed.",
+                empty: "No orders yet.",
+            };
+            const errorsBefore = page.consoleErrors.length;
+
+            try {
+                // ---- Data through the API (the browser only reads and clicks).
+                const F = [];
+                for (const letter of ["F1", "F2", "F3", "F4"])
+                    F.push(await make(letter, 10 + F.length));
+                const p = await register("p");
+                let pw = p.password; // the current password of p (it changes once, in the light pass)
+                const e = await register("e");
+                const s = await register("s");
+                checks.push({
+                    check: "API: four products (201) and three fresh shoppers (201) made; every new string is in DESIGN.md Copy",
+                    ok:
+                        F.every((x) => x._id) &&
+                        [p, e, s].every((x) => x.status === 201 && x.token) &&
+                        Object.values(WORDS).every((w) => COPY.replace(/\s+/g, " ").includes(w)),
+                    detail: `${[p, e, s].map((x) => x.status).join("/")}`,
+                });
+
+                // ---- API facts behind the screens.
+                const detailsRes = await call("GET", "/users/details", p.token);
+                const details = await json(detailsRes);
+                const emptyRes = await call("GET", "/orders/my-orders", e.token);
+                const adminOrders = await call("GET", "/orders/my-orders", admin.token);
+                const wrongRes = await call("PATCH", "/users/update-password", p.token, {
+                    currentPassword: "wrong-pass",
+                    newPassword: "longenough1",
+                });
+                const wrongBody = await json(wrongRes);
+                const stillOld = await loginRes({ email: p.email, password: p.password });
+                const noCurrent = await call("PATCH", "/users/update-password", p.token, {
+                    newPassword: "longenough1",
+                });
+                checks.push({
+                    check: "API: GET /users/details 200 (no password in the user shown); fresh shopper GET /orders/my-orders 404; admin 403; PATCH /users/update-password with a wrong or missing current password is 401 `Current password is wrong.` and the old password still logs in",
+                    ok:
+                        detailsRes.status === 200 &&
+                        details.email === p.email &&
+                        emptyRes.status === 404 &&
+                        adminOrders.status === 403 &&
+                        wrongRes.status === 401 &&
+                        wrongBody.message === WORDS.wrong &&
+                        noCurrent.status === 401 &&
+                        stillOld.status === 200,
+                    detail: `${detailsRes.status}/${emptyRes.status}/${adminOrders.status}/${wrongRes.status}/${noCurrent.status}/${stillOld.status}`,
+                });
+                const A = await make("A", 18);
+                const B = await make("B", 32);
+                const codes = [
+                    await order(s.token, [
+                        [A, 2],
+                        [B, 1],
+                    ]),
+                ];
+                await sleep(1100);
+                codes.push(await order(s.token, [[B, 3]]));
+                const myOrdersRes = await call("GET", "/orders/my-orders", s.token);
+                const myOrders = (await json(myOrdersRes)).orders ?? [];
+                checks.push({
+                    check: "API: two orders placed by the shopper `s` (checkout 201 each) and GET /orders/my-orders lists both (200)",
+                    ok:
+                        codes.every((c) => c === 201) &&
+                        myOrdersRes.status === 200 &&
+                        myOrders.length === 2,
+                    detail: `${codes.join("/")}, ${myOrdersRes.status}, ${myOrders.length} orders`,
+                });
+                const activeRes = await call("GET", "/products/active");
+                const active = await json(activeRes);
+                const byNewest = [...active].sort(
+                    (a, b) => new Date(b.createdOn).getTime() - new Date(a.createdOn).getTime(),
+                );
+                const top3 = byNewest.slice(0, 3).map((x) => x.name);
+                checks.push({
+                    check: "API: GET /products/active is 200, every product has createdOn, and the newest three are ours",
+                    ok:
+                        activeRes.status === 200 &&
+                        active.every((x) => x.createdOn) &&
+                        top3.every((name) => name.startsWith("ECA-35")),
+                    detail: top3.join(" | "),
+                });
+
+                for (const theme of ["light", "dark"]) {
+                    const check = (name, ok, detail) =>
+                        checks.push({ check: `${theme}: ${name}`, ok, detail });
+                    const snap = async (name, options) =>
+                        screenshots.push(await shot(`account-${name}-${theme}-${width}`, options));
+                    const surface = theme === "dark" ? "#326e43" : "#fbf9f4";
+                    const rgb = (hex) =>
+                        `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+
+                    // ---- Guards: a guest goes to Log in.
+                    await sessionAs(theme, null);
+                    for (const path of ["/profile", "/orders"]) {
+                        await page.navigate(at(path));
+                        await page.waitFor("main h1", 15000);
+                        await settle(page);
+                        check(
+                            `guest on ${path} ends on /login`,
+                            (await where()) === "/login",
+                            await where(),
+                        );
+                    }
+
+                    // ---- Profile (fresh shopper p).
+                    await sessionAs(theme, p.token);
+                    await open("/profile", "main form");
+                    const view = await page.run(`(() => {
+                        const pick = (key) => document.querySelector('[data-profile="' + key + '"]')?.textContent.trim() ?? null;
+                        return {
+                            h1: document.querySelector("main h1").textContent.trim(),
+                            h1Upper: getComputedStyle(document.querySelector("main h1")).textTransform,
+                            name: pick("name"), email: pick("email"), mobile: pick("mobile"),
+                            labels: [...document.querySelectorAll(".cm-profile-item dt")].map((el) => el.textContent.trim().toUpperCase()),
+                            list: document.querySelector(".cm-profile-list").textContent,
+                            fields: [...document.querySelectorAll("main form label")].map((el) => el.textContent.trim().toUpperCase()),
+                            types: [...document.querySelectorAll("main form input")].map((el) => el.type),
+                            button: document.querySelector("main form button[type=submit]").textContent.trim().toUpperCase(),
+                            primaries: document.querySelectorAll("main .btn-primary").length,
+                        };
+                    })()`);
+                    check(
+                        "/profile: h1 PROFILE; NAME / EMAIL / MOBILE NUMBER equal GET /users/details (first + last name, e-mail, mobileNo), no password in the details",
+                        view.h1.toUpperCase() === "PROFILE" &&
+                            view.name === `${details.firstName} ${details.lastName}` &&
+                            view.email === details.email &&
+                            view.mobile === details.mobileNo &&
+                            same(view.labels, ["NAME", "EMAIL", "MOBILE NUMBER"]) &&
+                            !/password/i.test(view.list),
+                        JSON.stringify({ name: view.name, email: view.email, mobile: view.mobile }),
+                    );
+                    check(
+                        "change password form: CURRENT PASSWORD / NEW PASSWORD / CONFIRM NEW PASSWORD (password inputs) and one primary button SAVE PASSWORD",
+                        same(view.fields, [
+                            "CURRENT PASSWORD",
+                            "NEW PASSWORD",
+                            "CONFIRM NEW PASSWORD",
+                        ]) &&
+                            view.types.every((t) => t === "password") &&
+                            view.button === "SAVE PASSWORD" &&
+                            view.primaries === 1,
+                        JSON.stringify({ fields: view.fields, button: view.button }),
+                    );
+                    const geo = await page.run(`(() => {
+                        const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.x, w: b.width, h: b.height, r: b.right }; };
+                        const col = r(document.querySelector(".cm-account"));
+                        const cards = [...document.querySelectorAll(".cm-profile-card")].map((el) => ({ ...r(el), bg: getComputedStyle(el).backgroundColor }));
+                        return {
+                            vw: document.documentElement.clientWidth,
+                            col, cards,
+                            inputs: [...document.querySelectorAll("main form input")].map((el) => r(el).h),
+                            button: r(document.querySelector("main form button[type=submit]")).h,
+                            title: getComputedStyle(document.querySelector("main h1")).color,
+                        };
+                    })()`);
+                    const colOk = phone
+                        ? geo.col.w <= 640 &&
+                          geo.col.x >= 0 &&
+                          near(geo.col.x, geo.vw - geo.col.r, 1.5)
+                        : near(geo.col.w, 640) && near(geo.col.x, (geo.vw - 640) / 2);
+                    check(
+                        phone
+                            ? "column fits the phone with equal side gutters, both cards fill it"
+                            : "column is 640px and centred at 1440; both cards fill it",
+                        colOk &&
+                            geo.cards.every(
+                                (c) =>
+                                    near(c.w, geo.col.w) &&
+                                    near(c.x, geo.col.x) &&
+                                    c.bg === rgb(surface),
+                            ),
+                        JSON.stringify({ col: geo.col, vw: geo.vw }),
+                    );
+                    check(
+                        "inputs and SAVE PASSWORD are 44px+ high, no sideways scroll, title colour is the Primary token",
+                        geo.inputs.every((h) => h >= 44) &&
+                            geo.button >= 44 &&
+                            (await overflow()) <= 0 &&
+                            geo.title === (await tokenColor("primary")),
+                        JSON.stringify({
+                            inputs: geo.inputs,
+                            button: geo.button,
+                            title: geo.title,
+                        }),
+                    );
+                    await snap("profile");
+
+                    // Invalid: nothing is sent.
+                    const patchBefore = patches().length;
+                    await fillAll("", "short", "other");
+                    await save();
+                    const bad = await page.run(`(() => ({
+                        errors: [...document.querySelectorAll("main .cm-field-error")].map((el) => el.textContent.trim()),
+                        invalid: [...document.querySelectorAll("main form input")].map((el) => el.getAttribute("aria-invalid")),
+                        success: !!document.querySelector(".cm-alert-success"),
+                        colour: getComputedStyle(document.querySelector("main .cm-field-error")).color,
+                    }))()`);
+                    check(
+                        "empty current + short new + different confirm: the three DESIGN.md error lines show, every input aria-invalid, and the browser sent no PATCH",
+                        same(bad.errors, [WORDS.current, WORDS.short, WORDS.match]) &&
+                            bad.invalid.every((v) => v === "true") &&
+                            !bad.success &&
+                            patches().length === patchBefore &&
+                            bad.colour === (await tokenColor("error")),
+                        `${patches().length - patchBefore} PATCH; ${JSON.stringify(bad.errors)}`,
+                    );
+                    await snap("profile-errors");
+                    await fillAll(pw, "1234567", "1234567");
+                    await save();
+                    const seven = await text("#profile-newPassword-error");
+                    check(
+                        "a 7-character new password that matches its confirm is refused in the form (no PATCH)",
+                        seven === WORDS.short && patches().length === patchBefore,
+                        `${seven}; ${patches().length - patchBefore} PATCH`,
+                    );
+
+                    // Wrong current password: one PATCH, 401, the server's text under the field.
+                    await open("/profile", "main form");
+                    const wrongBefore = patches().length;
+                    const statusBefore = patchStatuses().length;
+                    await fillAll("wrong-pass", "longenough1", "longenough1");
+                    await save();
+                    await page.until(
+                        `!!document.querySelector("#profile-currentPassword-error")`,
+                        "the 401 text under CURRENT PASSWORD",
+                        8000,
+                    );
+                    const wrong = await page.run(`(() => {
+                        const input = document.querySelector("#profile-currentPassword");
+                        return {
+                            error: document.querySelector("#profile-currentPassword-error").textContent.trim(),
+                            invalid: input.getAttribute("aria-invalid"),
+                            described: input.getAttribute("aria-describedby"),
+                            kept: [...document.querySelectorAll("main form input")].map((el) => el.value),
+                            success: !!document.querySelector(".cm-alert-success"),
+                            banner: !!document.querySelector(".cm-banner-error"),
+                        };
+                    })()`);
+                    const wrongSent = patches().slice(wrongBefore);
+                    check(
+                        "wrong current password: one PATCH with exactly currentPassword and newPassword, the browser saw 401, `Current password is wrong.` shows under CURRENT PASSWORD (aria-invalid, aria-describedby), fields kept, no success line",
+                        wrongSent.length === 1 &&
+                            same(Object.keys(JSON.parse(wrongSent[0].postData ?? "{}")).sort(), [
+                                "currentPassword",
+                                "newPassword",
+                            ]) &&
+                            same(patchStatuses().slice(statusBefore), [401]) &&
+                            wrong.error === WORDS.wrong &&
+                            wrong.invalid === "true" &&
+                            wrong.described === "profile-currentPassword-error" &&
+                            same(wrong.kept, ["wrong-pass", "longenough1", "longenough1"]) &&
+                            !wrong.success &&
+                            !wrong.banner,
+                        JSON.stringify({
+                            sent: wrongSent.length,
+                            statuses: patchStatuses().slice(statusBefore),
+                            error: wrong.error,
+                        }),
+                    );
+                    await snap("profile-wrong");
+                    const stillOld2 = await loginRes({ email: p.email, password: pw });
+                    check(
+                        "after the 401 nothing changed: the current password still logs in (200)",
+                        stillOld2.status === 200,
+                        `${stillOld2.status}`,
+                    );
+
+                    // Valid change (light only: the password changes once).
+                    if (theme === "light") {
+                        await open("/profile", "main form");
+                        const okBefore = patches().length;
+                        const okStatus = patchStatuses().length;
+                        const next = `new-${mark}-${width}`;
+                        await fillAll(pw, next, next);
+                        await save();
+                        await page.until(
+                            `!!document.querySelector(".cm-alert-success")`,
+                            "the success line",
+                            8000,
+                        );
+                        const done = await page.run(`(() => ({
+                            line: document.querySelector(".cm-alert-success").textContent.trim(),
+                            role: document.querySelector(".cm-alert-success").getAttribute("role"),
+                            values: [...document.querySelectorAll("main form input")].map((el) => el.value),
+                            errors: document.querySelectorAll("main .cm-field-error").length,
+                        }))()`);
+                        const sentOk = patches().slice(okBefore);
+                        const bodyOk = JSON.parse(sentOk[0]?.postData ?? "{}");
+                        const newLogin = await loginRes({ email: p.email, password: next });
+                        const oldLogin = await loginRes({ email: p.email, password: pw });
+                        check(
+                            "valid change: one PATCH (200) with exactly currentPassword and newPassword, fields cleared, `Password changed.` (role status), the new password logs in (200) and the old one is refused (401)",
+                            sentOk.length === 1 &&
+                                same(Object.keys(bodyOk).sort(), [
+                                    "currentPassword",
+                                    "newPassword",
+                                ]) &&
+                                bodyOk.currentPassword === pw &&
+                                bodyOk.newPassword === next &&
+                                same(patchStatuses().slice(okStatus), [200]) &&
+                                done.line === WORDS.saved &&
+                                done.role === "status" &&
+                                done.values.every((v) => v === "") &&
+                                done.errors === 0 &&
+                                newLogin.status === 200 &&
+                                oldLogin.status === 401,
+                            JSON.stringify({
+                                sent: sentOk.length,
+                                statuses: patchStatuses().slice(okStatus),
+                                line: done.line,
+                                newLogin: newLogin.status,
+                                oldLogin: oldLogin.status,
+                            }),
+                        );
+                        pw = next;
+                        await snap("profile-saved");
+                    }
+
+                    // ---- Orders: empty (fresh shopper e).
+                    await sessionAs(theme, e.token);
+                    const ordersMark = net.responses.length;
+                    await open("/orders", ".cm-account-empty");
+                    const empty = await page.run(`(() => {
+                        const link = document.querySelector(".cm-account-empty a.btn-primary");
+                        const r = link.getBoundingClientRect();
+                        return {
+                            h1: document.querySelector("main h1").textContent.trim().toUpperCase(),
+                            line: document.querySelector(".cm-account-empty .cm-empty").textContent.trim(),
+                            link: link.textContent.trim().toUpperCase(),
+                            href: link.getAttribute("href"),
+                            h: r.height,
+                            cards: document.querySelectorAll(".cm-order").length,
+                            alert: !!document.querySelector("[role=alert]"),
+                            bg: getComputedStyle(document.querySelector(".cm-account-empty")).backgroundColor,
+                            primaries: document.querySelectorAll("main .btn-primary").length,
+                        };
+                    })()`);
+                    const emptySeen = net.responses
+                        .slice(ordersMark)
+                        .filter(
+                            (r) =>
+                                r.url === `${base}/orders/my-orders` &&
+                                (r.type === "Fetch" || r.type === "XHR"),
+                        )
+                        .map((r) => r.status);
+                    check(
+                        "/orders, fresh shopper (the browser saw 404 from GET /orders/my-orders): h1 ORDER HISTORY, `No orders yet.`, one primary KEEP SHOPPING link to / (44px+), no order cards, no alert, Surface card",
+                        empty.h1 === "ORDER HISTORY" &&
+                            empty.line === WORDS.empty &&
+                            empty.link === "KEEP SHOPPING" &&
+                            empty.href === "/" &&
+                            empty.h >= 44 &&
+                            empty.cards === 0 &&
+                            !empty.alert &&
+                            empty.bg === rgb(surface) &&
+                            empty.primaries === 1 &&
+                            same(emptySeen, [404]),
+                        JSON.stringify({ ...empty, seen: emptySeen }),
+                    );
+                    await snap("orders-empty");
+
+                    // ---- Orders: the list (shopper s).
+                    await sessionAs(theme, s.token);
+                    await open("/orders", ".cm-order");
+                    const list = await page.run(`(() => ({
+                        h1: document.querySelector("main h1").textContent.trim().toUpperCase(),
+                        cards: [...document.querySelectorAll(".cm-account-orders .cm-order")].map((card) => ({
+                            date: card.querySelector(".cm-order-date").textContent.trim(),
+                            lines: [...card.querySelectorAll(".cm-order-items li")].map((li) => li.textContent.trim()),
+                            label: card.querySelector(".cm-order-total .label").textContent.trim().toUpperCase(),
+                            total: card.querySelector(".cm-order-amount").textContent.trim(),
+                            bg: getComputedStyle(card).backgroundColor,
+                            nums: getComputedStyle(card.querySelector(".cm-order-amount")).fontVariantNumeric,
+                        })),
+                    }))()`);
+                    const names = new Map([A, B].map((x) => [x._id, x.name]));
+                    const wantCards = [...myOrders]
+                        .sort((a, b) => new Date(b.orderedOn) - new Date(a.orderedOn))
+                        .map((o) => ({
+                            date: dateOf.format(new Date(o.orderedOn)),
+                            lines: o.productsOrdered.map(
+                                (i) => `${names.get(i.productId)} × ${i.quantity}`,
+                            ),
+                            total: usd.format(o.totalPrice),
+                        }));
+                    check(
+                        "/orders, shopper with two orders: newest first, and each card's date (14 Dec 2026 shape), `<name> × <n>` lines and TOTAL equal GET /orders/my-orders + GET /products/:id",
+                        list.h1 === "ORDER HISTORY" &&
+                            list.cards.length === 2 &&
+                            list.cards.every(
+                                (c, i) =>
+                                    c.date === wantCards[i].date &&
+                                    /^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(c.date) &&
+                                    same(c.lines, wantCards[i].lines) &&
+                                    c.total === wantCards[i].total &&
+                                    c.label === "TOTAL" &&
+                                    c.bg === rgb(surface) &&
+                                    c.nums.includes("tabular-nums"),
+                            ),
+                        JSON.stringify({
+                            page: list.cards.map((c) => [c.date, c.lines, c.total]),
+                            api: wantCards,
+                        }),
+                    );
+                    const ogeo = await page.run(`(() => {
+                        const col = document.querySelector(".cm-account").getBoundingClientRect();
+                        return { vw: document.documentElement.clientWidth, x: col.x, w: col.width, r: col.right };
+                    })()`);
+                    check(
+                        phone
+                            ? "orders column fits the phone with equal gutters, no sideways scroll"
+                            : "orders column is 640px and centred at 1440, no sideways scroll",
+                        (phone
+                            ? ogeo.w <= 640 && near(ogeo.x, ogeo.vw - ogeo.r, 1.5)
+                            : near(ogeo.w, 640) && near(ogeo.x, (ogeo.vw - 640) / 2)) &&
+                            (await overflow()) <= 0,
+                        JSON.stringify(ogeo),
+                    );
+                    await snap("orders");
+
+                    // ---- Admin: Profile opens, Orders does not.
+                    await sessionAs(theme, admin.token);
+                    await open("/profile", "main form");
+                    const adminMe = await json(await call("GET", "/users/details", admin.token));
+                    const adminView = await page.run(`(() => ({
+                        name: document.querySelector('[data-profile="name"]').textContent.trim(),
+                        email: document.querySelector('[data-profile="email"]').textContent.trim(),
+                        nav: [...document.querySelectorAll(".cm-nav .navbar-nav > *")].map((el) => el.classList.contains("cm-dash") ? "Dashboard" : el.textContent.trim()),
+                    }))()`);
+                    check(
+                        "admin on /profile: values equal GET /users/details; nav is Shop / Dashboard / Profile / Log out (no Orders link)",
+                        (await where()) === "/profile" &&
+                            adminView.name === `${adminMe.firstName} ${adminMe.lastName}` &&
+                            adminView.email === adminMe.email &&
+                            same(adminView.nav, ["Shop", "Dashboard", "Profile", "Log out"]),
+                        JSON.stringify(adminView),
+                    );
+                    const adminOrdersMark = myOrdersRequests().length;
+                    await page.navigate(at("/orders"));
+                    await page.waitFor("main h1", 15000);
+                    await settle(page);
+                    check(
+                        "admin on /orders ends on /dashboard and the page sent no GET /orders/my-orders (the API answers 403)",
+                        (await where()) === "/dashboard" &&
+                            myOrdersRequests().length === adminOrdersMark &&
+                            adminOrders.status === 403,
+                        `${await where()}; ${myOrdersRequests().length - adminOrdersMark} requests`,
+                    );
+
+                    // ---- Nav: shopper links, bar and drawer.
+                    await sessionAs(theme, s.token);
+                    await open("/", ".cm-featured, .cm-product-grid");
+                    const nav = await page.run(`(() => {
+                        const bar = document.querySelector(".cm-nav");
+                        const inner = document.querySelector(".cm-nav-inner");
+                        const shown = (el) => { const r = el.getBoundingClientRect(); return getComputedStyle(el).display !== "none" && r.width > 0; };
+                        const links = [...document.querySelectorAll(".cm-nav .navbar-nav > *")].map((el) => ({ text: el.textContent.trim().replace(/\\d+$/, ""), href: el.getAttribute("href"), shown: shown(el) }));
+                        const toggle = document.querySelector(".cm-theme-toggle");
+                        const rights = [...document.querySelectorAll(".cm-nav a, .cm-nav button")].filter(shown).map((el) => el.getBoundingClientRect().right);
+                        return {
+                            barH: bar.getBoundingClientRect().height,
+                            kids: [...inner.children].filter((el) => !el.classList.contains("offcanvas") && shown(el)).map((el) => el.classList.contains("cm-brand") ? "brand" : el.classList.contains("cm-cart-link") ? "cart" : el.classList.contains("navbar-toggler") ? "menu" : el.className),
+                            links,
+                            toggleRight: toggle.getBoundingClientRect().right,
+                            maxRight: Math.max(...rights),
+                        };
+                    })()`);
+                    const want = ["Shop", "Cart", "Orders", "Profile", "Log out"];
+                    if (phone) {
+                        check(
+                            "390 bar: 64px high with only the brand, the cart icon and the menu button (no row of links under it)",
+                            near(nav.barH, 64, 1) && same(nav.kids, ["brand", "cart", "menu"]),
+                            JSON.stringify({ barH: nav.barH, kids: nav.kids }),
+                        );
+                        const menu = await rectOf(".navbar-toggler");
+                        await tap(...centreOf(menu));
+                        await page.waitFor("#main-nav.show", 8000);
+                        await sleep(400);
+                        const drawerLinks = await page.run(
+                            `[...document.querySelectorAll("#main-nav .navbar-nav > *")].map((el) => el.textContent.trim().replace(/\\d+$/, ""))`,
+                        );
+                        const profile = await page.run(`(() => {
+                            const el = [...document.querySelectorAll("#main-nav .nav-link")].find((a) => a.textContent.trim() === "Profile");
+                            const r = el.getBoundingClientRect();
+                            return { x: r.x, y: r.y, w: r.width, h: r.height };
+                        })()`);
+                        const toggleLast = await page.run(
+                            `document.querySelector("#main-nav .offcanvas-body").lastElementChild.classList.contains("cm-theme-toggle")`,
+                        );
+                        check(
+                            "390 drawer lists Shop / Cart / Orders / Profile / Log out with the theme switch last",
+                            same(drawerLinks, want) && toggleLast,
+                            JSON.stringify(drawerLinks),
+                        );
+                        await tap(...centreOf(profile));
+                        await page.until(
+                            `location.pathname === "/profile"`,
+                            "PROFILE to open",
+                            8000,
+                        );
+                        await page.until(
+                            `!document.querySelector("#main-nav.show")`,
+                            "the drawer to close",
+                            8000,
+                        );
+                        check(
+                            "a real tap on PROFILE in the drawer opens /profile and closes the drawer",
+                            (await where()) === "/profile",
+                            await where(),
+                        );
+                    } else {
+                        check(
+                            "1440 navbar row shows Shop / Cart / Orders / Profile / Log out, all visible, no menu button",
+                            same(
+                                nav.links.map((l) => l.text),
+                                want,
+                            ) &&
+                                nav.links.every((l) => l.shown) &&
+                                nav.links[2].href === "/orders" &&
+                                nav.links[3].href === "/profile" &&
+                                !nav.kids.includes("menu"),
+                            JSON.stringify(nav.links),
+                        );
+                        check(
+                            "1440: the theme switch is the rightmost element of the bar",
+                            near(nav.toggleRight, nav.maxRight, 0.6),
+                            `${nav.toggleRight} vs ${nav.maxRight}`,
+                        );
+                    }
+
+                    // ---- Featured on Home (guest).
+                    await sessionAs(theme, null);
+                    await open("/", ".cm-featured");
+                    const home = await page.run(`(() => {
+                        const box = (el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; };
+                        const feat = document.querySelector(".cm-featured");
+                        const grid = document.querySelector(".cm-catalog");
+                        return {
+                            heading: feat.querySelector("h2").textContent.trim().toUpperCase(),
+                            gridHeading: grid.querySelector("h2").textContent.trim().toUpperCase(),
+                            names: [...feat.querySelectorAll(".cm-product-name")].map((el) => el.textContent.trim()),
+                            cards: [...feat.querySelectorAll(".cm-product-card")].map(box),
+                            featY: box(feat).y,
+                            gridY: box(grid).y,
+                            gridNames: [...grid.querySelectorAll(".cm-product-name")].map((el) => el.textContent.trim()),
+                            container: box(feat),
+                        };
+                    })()`);
+                    const columns = new Set(home.cards.map((c) => c.x)).size;
+                    check(
+                        "Home: FEATURED above SHOP ALL; the three cards equal the top 3 of GET /products/active by createdOn (newest first); Shop all still lists every active product",
+                        home.heading === "FEATURED" &&
+                            home.gridHeading === "SHOP ALL" &&
+                            home.featY < home.gridY &&
+                            same(home.names, top3) &&
+                            same([...home.gridNames].sort(), active.map((x) => x.name).sort()),
+                        JSON.stringify({ page: home.names, api: top3 }),
+                    );
+                    check(
+                        phone
+                            ? "featured is one full-width column at 390 (cards 44px+ high, no sideways scroll)"
+                            : "featured is three equal columns at 1440 (cards 44px+ high, no sideways scroll)",
+                        (phone
+                            ? columns === 1 &&
+                              home.cards.every((c) => near(c.w, home.container.w, 2))
+                            : columns === 3 &&
+                              home.cards.every((c) => near(c.w, home.cards[0].w, 1))) &&
+                            home.cards.every((c) => c.h >= 44) &&
+                            (await overflow()) <= 0,
+                        JSON.stringify(home.cards),
+                    );
+                    await snap("home-featured", { full: true });
+                }
+
+                const errors = page.consoleErrors.slice(errorsBefore);
+                checks.push({
+                    check: "no console errors through the account flow",
+                    ok: errors.length === 0,
+                    detail: errors.slice(0, 3).join(" | ") || "none",
+                });
+                return { width, ok: checks.every((x) => x.ok), checks, screenshots };
+            } finally {
+                for (const product of made) {
+                    if (product?._id)
+                        await call("PATCH", `/products/${product._id}/archive`, admin.token);
+                }
+                net.close();
+                await page.run(`localStorage.clear()`).catch(() => {});
+            }
+        },
+    },
     login: {
         about: "Log in against the local server: guest page and nav, empty submit (no request), wrong password 401 and unknown email 404 (same banner, no token), seeded shopper -> / and seeded admin -> /dashboard (token, server role), reload keeps the session, Log out -> /login with the guest nav, /dashboard and /admin guards (the admin typing /admin ends on /dashboard), after-register notice (exact text, ECA-31), logged-in shopper and admin on /login and /register land on / and /dashboard with the token kept, guests still open both, nav and footer per role, layout facts; light and dark.",
         async run(page, { width, state, shot }) {
@@ -3962,11 +4721,14 @@ const flows = {
             const SHOPPER = [
                 ["Shop", "/"],
                 ["Cart", "/cart"],
+                ["Orders", "/orders"],
+                ["Profile", "/profile"],
                 ["Log out", null],
             ];
             const ADMIN = [
                 ["Shop", "/"],
                 ["Dashboard", "/dashboard"],
+                ["Profile", "/profile"],
                 ["Log out", null],
             ];
             const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -4297,7 +5059,7 @@ const flows = {
                         `status ${me.status}, isAdmin ${me.isAdmin}`,
                     );
                     check(
-                        "shopper nav: Shop / Cart / Log out",
+                        "shopper nav: Shop / Cart / Orders / Profile / Log out",
                         same(await navList(), SHOPPER),
                         JSON.stringify(await navList()),
                     );
@@ -4360,7 +5122,7 @@ const flows = {
                         `status ${adminMe.status}, isAdmin ${adminMe.isAdmin}`,
                     );
                     check(
-                        "admin nav: Shop / Dashboard / Log out",
+                        "admin nav: Shop / Dashboard / Profile / Log out",
                         same(await navList(), ADMIN),
                         JSON.stringify(await navList()),
                     );
@@ -4775,7 +5537,7 @@ const flows = {
         },
     },
     nav: {
-        about: "Mobile nav (ECA-33). 390: the bar is 64px with the brand at the left, a cart icon + count (shoppers only, equals GET /cart/get-cart totalQuantity, no pill at 0) and the 44x44 menu button at (326,10); no link text and no theme switch in the bar; guests and admins get the menu button only; same bar on /, /cart, /login, /dashboard and /nope. The menu button opens a 310px full-height drawer from the right with a 40% Primary Deep backdrop, focus inside, body scroll locked; the drawer's close button has the same rect as the menu button; links SHOP / CART / LOG OUT (shopper), SHOP / DASHBOARD (PRODUCTS / ORDERS / USERS nested under it) / LOG OUT (admin), SHOP / LOG IN / REGISTER (guest) at x=108, 80px pitch, theme switch 44x44 at x=104; a real tap outside, Escape and the close button each close it, remove the backdrop, unlock the body and return focus to the menu button; a link tap and Log out close it by route change. 1440: no menu button or cart icon visible, the drawer element is static, the theme switch is the rightmost 44x44 item; light and dark.",
+        about: "Mobile nav (ECA-33). 390: the bar is 64px with the brand at the left, a cart icon + count (shoppers only, equals GET /cart/get-cart totalQuantity, no pill at 0) and the 44x44 menu button at (326,10); no link text and no theme switch in the bar; guests and admins get the menu button only; same bar on /, /cart, /login, /dashboard and /nope. The menu button opens a 310px full-height drawer from the right with a 40% Primary Deep backdrop, focus inside, body scroll locked; the drawer's close button has the same rect as the menu button; links SHOP / CART / ORDERS / PROFILE / LOG OUT (shopper), SHOP / DASHBOARD (PRODUCTS / ORDERS / USERS nested under it) / PROFILE / LOG OUT (admin), SHOP / LOG IN / REGISTER (guest) at x=108, 80px pitch, theme switch 44x44 at x=104; a real tap outside, Escape and the close button each close it, remove the backdrop, unlock the body and return focus to the menu button; a link tap and Log out close it by route change. 1440: no menu button or cart icon visible, the drawer element is static, the theme switch is the rightmost 44x44 item; light and dark.",
         async run(page, { width, state, shot }) {
             const checks = [];
             const screenshots = [];
@@ -4792,8 +5554,8 @@ const flows = {
             const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
             const LINKS = {
                 guest: ["SHOP", "LOG IN", "REGISTER"],
-                shopper: ["SHOP", "CART", "LOG OUT"],
-                admin: ["SHOP", "DASHBOARD", "LOG OUT"],
+                shopper: ["SHOP", "CART", "ORDERS", "PROFILE", "LOG OUT"],
+                admin: ["SHOP", "DASHBOARD", "PROFILE", "LOG OUT"],
             };
             const as = (token) => ({ ...JSON_HEADERS, Authorization: `Bearer ${token}` });
             const loginToken = async (credentials) => {
@@ -5200,8 +5962,9 @@ const flows = {
                             // Link tap and Log out close the drawer by route change.
                             if (role !== "guest") {
                                 await openDrawer();
-                                // The admin taps ORDERS, nested under DASHBOARD (the label itself goes nowhere).
-                                const target = role === "shopper" ? "CART" : "ORDERS";
+                                // Both roles tap ORDERS: the shopper's own link (/orders), the admin's nested under
+                                // DASHBOARD (the label itself goes nowhere).
+                                const target = "ORDERS";
                                 const linkRect = await page.run(`(() => {
                                     const el = [...document.querySelectorAll("#main-nav .nav-link")].find((a) => a.firstChild.textContent.trim().toUpperCase() === ${q(target)});
                                     const r = el.getBoundingClientRect();
@@ -5209,7 +5972,7 @@ const flows = {
                                 })()`);
                                 await tap(...centre(linkRect));
                                 await page.until(
-                                    `location.pathname === ${q(role === "shopper" ? "/cart" : "/dashboard")}`,
+                                    `location.pathname === ${q(role === "shopper" ? "/orders" : "/dashboard")}`,
                                     `${target} to open`,
                                     8000,
                                 );

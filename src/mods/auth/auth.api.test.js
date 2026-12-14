@@ -7,9 +7,11 @@ import {
     badEmail400,
     login200,
     registered201,
+    updatePassword200,
+    updatePassword401,
     wrongPassword401,
 } from "../../mocks/users.js";
-import { fetchMe, login, register } from "./auth.api.js";
+import { changePassword, fetchMe, login, register } from "./auth.api.js";
 
 const original = api.defaults.adapter;
 afterEach(() => {
@@ -97,5 +99,40 @@ describe("fetchMe", () => {
         expect(user.isAdmin).toBe(true);
         expect(auth).toBe("Bearer T0KEN");
         localStorage.clear();
+    });
+});
+
+describe("changePassword", () => {
+    it("sends PATCH /users/update-password with exactly currentPassword and newPassword, returns the status", async () => {
+        const calls = [];
+        let sent;
+        const adapter = fakeAdapter(
+            { "PATCH /users/update-password": { status: 200, data: updatePassword200 } },
+            calls,
+        );
+        api.defaults.adapter = (config) => {
+            sent = JSON.parse(config.data);
+            return adapter(config);
+        };
+        const status = await changePassword({
+            currentPassword: "oldpass12",
+            newPassword: "longenough1",
+            confirm: "dropped",
+        });
+        expect(calls).toEqual(["PATCH /users/update-password"]);
+        expect(Object.keys(sent).sort()).toEqual(["currentPassword", "newPassword"]);
+        expect(status).toBe(200);
+    });
+
+    it("rejects on a 401 and the server's text can be read", async () => {
+        api.defaults.adapter = fakeAdapter({
+            "PATCH /users/update-password": { status: 401, data: updatePassword401 },
+        });
+        const err = await changePassword({
+            currentPassword: "x",
+            newPassword: "longenough1",
+        }).catch((e) => e);
+        expect(err.response.status).toBe(401);
+        expect(messageOf(err)).toBe("Current password is wrong.");
     });
 });

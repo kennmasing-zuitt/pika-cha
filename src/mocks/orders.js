@@ -90,3 +90,29 @@ export const alreadyAdmin200 = {
 };
 export const adminUserNotFound404 = { message: "User not found" };
 export const invalidUserId400 = { message: "Invalid user ID" };
+
+// GET /orders/my-orders (shopper): the caller's orders, oldest first as stored; none = 404.
+export const myOrders200 = {
+    orders: [
+        {
+            _id: "6650a1b2c3d4e5f607182c01",
+            userId: "6650a1b2c3d4e5f607182951",
+            productsOrdered: [{ productId: uji._id, quantity: 1, subtotal: 1800 }],
+            totalPrice: 1800,
+            orderedOn: "2026-12-12T07:15:00.000Z",
+            status: "Pending",
+        },
+        {
+            _id: "6650a1b2c3d4e5f607182c02",
+            userId: "6650a1b2c3d4e5f607182951",
+            productsOrdered: [
+                { productId: uji._id, quantity: 2, subtotal: 3600 },
+                { productId: kyoto._id, quantity: 1, subtotal: 1200 },
+            ],
+            totalPrice: 4800,
+            orderedOn: "2026-12-14T10:30:00.000Z",
+            status: "Pending",
+        },
+    ],
+};
+export const myOrders404 = { message: "No orders found" };

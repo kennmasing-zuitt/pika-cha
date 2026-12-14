@@ -12,13 +12,22 @@
     const auth = useAuthStore();
     const cart = useCartStore();
 
-    // Links per role. Shop is the catalog (Home for now). Log out is a button, rendered after these.
+    // Links per role, one list for the navbar row and the drawer. Shop is the catalog (Home for now). Log out is a
+    // button, rendered after these. Orders is the shopper's history; an admin's orders live in the Dashboard menu.
     const links = computed(() => {
         const shop = { text: "Shop", to: "/" };
         // The admin's Dashboard is a menu (Products, Orders, Users), not a single link.
+        const profile = { text: "Profile", to: "/profile" };
         if (auth.role === "admin")
-            return [shop, { text: "Dashboard", to: "/dashboard", menu: true }];
-        if (auth.role === "shopper") return [shop, { text: "Cart", to: "/cart" }];
+            return [shop, { text: "Dashboard", to: "/dashboard", menu: true }, profile];
+        if (auth.role === "shopper") {
+            return [
+                shop,
+                { text: "Cart", to: "/cart" },
+                { text: "Orders", to: "/orders" },
+                profile,
+            ];
+        }
         return [shop, { text: "Log in", to: "/login" }, { text: "Register", to: "/register" }];
     });
 
