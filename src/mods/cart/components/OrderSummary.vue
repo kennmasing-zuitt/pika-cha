@@ -1,13 +1,16 @@
 <script setup>
     import { formatPrice } from "../../../lib/money.js";
+    import { BLOCKED_COPY } from "../../../lib/supply.js";
 
     // count: total quantity. total: the server's totalPrice. busy: a cart request is running.
     // checkingOut: the checkout request is running (CHECK OUT stays disabled until it ends).
+    // blocked: a line cannot be bought (inactive or unloadable product): CHECK OUT is held with a line above it.
     defineProps({
         count: { type: Number, required: true },
         total: { type: Number, default: 0 },
         busy: { type: Boolean, default: false },
         checkingOut: { type: Boolean, default: false },
+        blocked: { type: Boolean, default: false },
     });
     defineEmits(["clear", "checkout"]);
 </script>
@@ -23,11 +26,14 @@
             <span class="h-anton cm-cart-summary-total-label">Total</span>
             <span class="cm-cart-summary-total-value">{{ formatPrice(total) }}</span>
         </p>
+        <p v-if="count > 0 && blocked" class="cm-error cm-cart-blocked" role="status">
+            {{ BLOCKED_COPY }}
+        </p>
         <button
             v-if="count > 0"
             class="btn btn-primary cm-cart-checkout"
             type="button"
-            :disabled="busy || checkingOut"
+            :disabled="busy || checkingOut || blocked"
             :aria-busy="checkingOut"
             @click="$emit('checkout')"
         >

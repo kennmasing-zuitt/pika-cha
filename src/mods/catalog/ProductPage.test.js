@@ -4,7 +4,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { api } from "../../api.js";
 import { fakeAdapter, pendingAdapter } from "../../mocks/http.js";
-import { activeProducts, invalidIdError, notFoundError, oneProduct } from "../../mocks/products.js";
+import {
+    activeProducts,
+    archivedProduct,
+    discontinuedProduct,
+    invalidIdError,
+    notFoundError,
+    oneProduct,
+    outOfStockProduct,
+} from "../../mocks/products.js";
 import { adminDetails, shopperDetails } from "../../mocks/users.js";
 import { useAuthStore } from "../auth/auth.store.js";
 import ProductPage from "./pages/ProductPage.vue";
@@ -141,5 +149,50 @@ describe("ProductPage", () => {
         await router.push(`/products/${second._id}`);
         await flushPromises();
         expect(wrapper.find("h1").text()).toBe(second.name);
+    });
+});
+
+describe("ProductPage inactive product (ECA-30)", () => {
+    it.each([
+        [outOfStockProduct, "Out of stock"],
+        [discontinuedProduct, "Discontinued"],
+        [archivedProduct, "Not for sale right now"],
+    ])("shows the tag instead of Add to cart for a shopper (%#: %s)", async (inactive, text) => {
+        const { wrapper } = await open(`/products/${inactive._id}`, found(inactive), {
+            details: shopperDetails,
+        });
+        expect(wrapper.find(".cm-tag").text()).toBe(text);
+        expect(wrapper.find("h1").text()).toBe(inactive.name);
+        expect(wrapper.find(".cm-add").exists()).toBe(false);
+        expect(wrapper.find(".cm-qty-field").exists()).toBe(false);
+        expect(wrapper.find("button").exists()).toBe(false);
+    });
+
+    it.each([
+        [outOfStockProduct, "Out of stock"],
+        [discontinuedProduct, "Discontinued"],
+        [archivedProduct, "Not for sale right now"],
+    ])("shows the tag to a guest, with no Log in block (%#: %s)", async (inactive, text) => {
+        const { wrapper } = await open(`/products/${inactive._id}`, found(inactive));
+        expect(wrapper.find(".cm-tag").text()).toBe(text);
+        expect(wrapper.find(".cm-guest-block").exists()).toBe(false);
+        expect(wrapper.findAll("a").some((a) => a.text() === "Log in")).toBe(false);
+    });
+
+    it("an admin sees no tag and no buying control", async () => {
+        const { wrapper } = await open(
+            `/products/${outOfStockProduct._id}`,
+            found(outOfStockProduct),
+            { details: adminDetails },
+        );
+        expect(wrapper.find(".cm-tag").exists()).toBe(false);
+        expect(wrapper.find(".cm-add").exists()).toBe(false);
+    });
+
+    it("an active product has no tag", async () => {
+        const { wrapper } = await open(`/products/${oneProduct._id}`, found(oneProduct), {
+            details: shopperDetails,
+        });
+        expect(wrapper.find(".cm-tag").exists()).toBe(false);
     });
 });

@@ -1,7 +1,12 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import { cartWithCents200, centsProducts } from "../../mocks/cart.js";
-import { activeProducts } from "../../mocks/products.js";
+import {
+    activeProducts,
+    archivedProduct,
+    discontinuedProduct,
+    outOfStockProduct,
+} from "../../mocks/products.js";
 import CartRow from "./components/CartRow.vue";
 
 const [product] = activeProducts;
@@ -122,9 +127,9 @@ describe("CartRow subtotal", () => {
         expect(lineB.quantity * centsProducts[1].price).toBeCloseTo(lineB.subtotal, 2);
     });
 
-    it("keeps the subtotal when the product call failed (Unavailable row)", () => {
+    it("keeps the subtotal when the product call failed (unloadable row)", () => {
         const wrapper = row({ item: lineA, product: null });
-        expect(wrapper.find(".cm-cart-name").text()).toBe("Unavailable");
+        expect(wrapper.find(".cm-cart-name").text()).toBe("Couldn't load this item");
         expect(subtotalOf(wrapper).text()).toBe("$59.97");
         wrapper.unmount();
     });
@@ -165,12 +170,71 @@ describe("CartRow remove", () => {
         wrapper.unmount();
     });
 
-    it("is on an Unavailable row too, named Remove Unavailable", async () => {
+    it("is on a row that could not load too, named Remove Couldn't load this item", async () => {
         const wrapper = row({ product: null });
-        const btn = wrapper.find("button[aria-label='Remove Unavailable']");
+        const btn = wrapper.find(`button[aria-label="Remove Couldn't load this item"]`);
         expect(btn.exists()).toBe(true);
         await btn.trigger("click");
         expect(wrapper.emitted("remove")).toEqual([[product._id]]);
+        wrapper.unmount();
+    });
+});
+
+describe("CartRow supply (ECA-30)", () => {
+    const tagOf = (w) => w.find(".cm-tag");
+
+    it.each([
+        [outOfStockProduct, "Out of stock"],
+        [discontinuedProduct, "Discontinued"],
+        [archivedProduct, "Not for sale right now"],
+    ])("an inactive product (%#) shows the tag %s", (inactive, text) => {
+        const wrapper = row({ product: inactive });
+        expect(tagOf(wrapper).text()).toBe(text);
+        expect(wrapper.find(".cm-cart-name").text()).toBe(inactive.name);
+        wrapper.unmount();
+    });
+
+    it("an active product has no tag, and neither does a loading or failed one", () => {
+        for (const props of [{}, { product: undefined }, { product: null }]) {
+            const wrapper = row(props);
+            expect(tagOf(wrapper).exists()).toBe(false);
+            wrapper.unmount();
+        }
+    });
+
+    it("Remove stays enabled on every kind of unavailable row", async () => {
+        for (const inactive of [outOfStockProduct, discontinuedProduct, archivedProduct, null]) {
+            const wrapper = row({ product: inactive });
+            const btn = wrapper.find("button.cm-cart-remove");
+            expect(btn.attributes("disabled")).toBeUndefined();
+            await btn.trigger("click");
+            expect(wrapper.emitted("remove")).toEqual([[product._id]]);
+            wrapper.unmount();
+        }
+    });
+
+    it('a row whose product did not load reads "Couldn\'t load this item" with no price line', () => {
+        const wrapper = row({ product: null });
+        expect(wrapper.find(".cm-cart-name").text()).toBe("Couldn't load this item");
+        expect(wrapper.find(".cm-cart-each").exists()).toBe(false);
+        expect(tagOf(wrapper).exists()).toBe(false);
+        wrapper.unmount();
+    });
+
+    it("the stepper stops at 5: + disabled, cap line shown, no change emitted", async () => {
+        const wrapper = row({ item: item(5) });
+        expect(plus(wrapper).attributes("disabled")).toBeDefined();
+        expect(wrapper.find(".cm-limit").text()).toBe("Limited supply: max 5");
+        await plus(wrapper).trigger("click");
+        expect(wrapper.emitted("change")).toBeUndefined();
+        wrapper.unmount();
+    });
+
+    it("at 4 + still works and the cap line is hidden", async () => {
+        const wrapper = row({ item: item(4) });
+        expect(wrapper.find(".cm-limit").exists()).toBe(false);
+        await plus(wrapper).trigger("click");
+        expect(wrapper.emitted("change")).toEqual([[product._id, 5]]);
         wrapper.unmount();
     });
 });

@@ -1115,6 +1115,14 @@ body {
     color: var(--text-muted);
 }
 
+/* Why a product cannot be bought (ECA-30): Text on Surface so it reads in both themes. */
+.cm-tag {
+    align-self: flex-start;
+    border-color: var(--text);
+    background: var(--surface);
+    color: var(--text);
+}
+
 .cm-admin-table {
     width: 100%;
     border-spacing: 0;
@@ -1500,6 +1508,13 @@ body {
     cursor: not-allowed;
 }
 
+/* The cap line under a stepper that has reached its maximum (ECA-30). */
+.cm-limit {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--text-muted);
+}
+
 .cm-qty-value {
     min-width: 40px;
     text-align: center;
@@ -1795,6 +1810,16 @@ body {
     width: 100%;
     min-height: 44px;
     margin-top: 16px;
+}
+
+/* The line above a held CHECK OUT (ECA-30): no margin below, the button's own margin separates. */
+.cm-cart-blocked {
+    margin: 16px 0 0;
+    color: var(--error);
+}
+
+.cm-cart-blocked + .cm-cart-checkout {
+    margin-top: 8px;
 }
 
 .cm-order-placed {
