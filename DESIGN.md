@@ -347,7 +347,8 @@ Key screens:
   tasting notes as three short lines, a brew guide using the five-step row,
   and the farm or region story with a vertical kanji column.
 - **Cart and checkout:** single column, max 640px, surface panels. One
-  primary action per step; no illustration.
+  primary action per step. The order-placed panel may show the swirl badge;
+  there is no other illustration in cart or checkout.
 - **Account and orders:** plain surface lists; order numbers and dates in
   `price` style (tabular figures).
 
@@ -390,6 +391,8 @@ Flat, like printed paper. There are no blurred drop shadows. Depth comes from
 the **paper-cut rim**: a 3px ring in the page colour, then a 2px ring in
 Primary (`box-shadow: 0 0 0 3px var(--neutral), 0 0 0 5px var(--primary)`).
 Use it for hover and selected cards, focus rings and the open cart drawer.
+The Order placed heading takes focus from script but is not a control: it
+shows no rim.
 Overlays (drawer, modal) sit over a 40% Primary Deep scrim.
 
 ## Shapes

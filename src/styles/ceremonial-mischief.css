@@ -1849,13 +1849,11 @@ body {
     color: var(--on-fill);
 }
 
-.cm-order-placed-bowl {
+.cm-order-placed-badge {
     display: block;
     width: 160px;
     height: 160px;
     margin: 0 auto;
-    border-radius: var(--cm-radius-full);
-    object-fit: cover;
 }
 
 .cm-order-placed-title {
@@ -1863,6 +1861,13 @@ body {
     font-size: 3rem;
     line-height: 1;
     color: var(--on-fill);
+}
+
+/* The heading takes focus from script after checkout; it is not a control, so no rim. */
+.cm-order-placed-title:focus,
+.cm-order-placed-title:focus-visible {
+    outline: none;
+    box-shadow: none;
 }
 
 .cm-order-placed-text {
@@ -1928,7 +1933,7 @@ body {
         padding: 64px;
     }
 
-    .cm-order-placed-bowl {
+    .cm-order-placed-badge {
         width: 100%;
         height: auto;
         max-width: 320px;

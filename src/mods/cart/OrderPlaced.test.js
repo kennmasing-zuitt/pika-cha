@@ -44,12 +44,21 @@ describe("OrderPlaced", () => {
         expect(w.find(".cm-order-placed-total-value").text()).toBe("$3,619.99");
     });
 
-    it("has a Keep shopping link to / and a decorative bowl", async () => {
+    it("has a Keep shopping link to /", async () => {
         const w = await show();
         const link = w.find("a.btn-primary");
         expect(link.text()).toBe("Keep shopping");
         expect(link.attributes("href")).toBe("/");
-        expect(w.find("img").attributes("alt")).toBe("");
+    });
+
+    it("shows the decorative swirl badge, not the bowl", async () => {
+        const w = await show();
+        const img = w.find("img.cm-order-placed-badge");
+        expect(img.exists()).toBe(true);
+        expect(img.attributes("alt")).toBe("");
+        expect(img.attributes("src")).toContain("order-placed-badge-export");
+        expect(img.attributes("src")).not.toContain("hero-bowl");
+        expect(w.find(".cm-order-placed-bowl").exists()).toBe(false);
     });
 
     it("focus() puts the focus on the heading", async () => {
@@ -71,5 +80,32 @@ describe("OrderPlaced", () => {
         expect(panel).toContain("var(--on-fill)");
         expect(panel).toContain("var(--cm-radius-xl)");
         expect(css.match(/\.cm-order-placed-amount,[^{]*\{[^}]*\}/)[0]).toContain("tabular-nums");
+    });
+
+    it("drops the focus box on the heading only and keeps the global ring", () => {
+        const css = readFileSync(
+            resolve(import.meta.dirname, "../../styles/ceremonial-mischief.css"),
+            "utf8",
+        );
+        const rule = css.match(
+            /\.cm-order-placed-title:focus,\s*\.cm-order-placed-title:focus-visible\s*\{[^}]*\}/,
+        )[0];
+        expect(rule).toContain("outline: none");
+        expect(rule).toContain("box-shadow: none");
+        expect(css.match(/(?:^|\n):focus-visible,[^{]*\{[^}]*\}/)[0]).toContain(
+            "box-shadow: var(--rim)",
+        );
+        for (const sel of [
+            ".btn:focus-visible",
+            ".nav-link:focus-visible",
+            ".cm-theme-toggle:focus-visible",
+        ])
+            expect(css).toContain(sel);
+    });
+
+    it("DESIGN.md allows the swirl badge in checkout", () => {
+        const md = readFileSync(resolve(import.meta.dirname, "../../../DESIGN.md"), "utf8");
+        expect(md).not.toContain("no illustration");
+        expect(md).toContain("swirl badge");
     });
 });

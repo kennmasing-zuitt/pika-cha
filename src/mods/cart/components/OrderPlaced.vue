@@ -1,7 +1,7 @@
 <script setup>
     import { useTemplateRef } from "vue";
     import { RouterLink } from "vue-router";
-    import bowl from "../../../assets/hero-bowl-light.jpg";
+    import badge from "../../../assets/order-placed-badge-export.png";
     import { formatPrice } from "../../../lib/money.js";
 
     // lines: [{ key, name, quantity, subtotal }] and total: the cart as it was when CHECK OUT was clicked.
@@ -16,7 +16,7 @@
 
 <template>
     <div class="cm-order-placed">
-        <img class="cm-order-placed-bowl" :src="bowl" alt="" />
+        <img class="cm-order-placed-badge" :src="badge" alt="" />
         <div class="cm-order-placed-body">
             <h1 ref="title" class="h-anton cm-order-placed-title" tabindex="-1">Order placed</h1>
             <p class="cm-order-placed-text">Thank you. Your matcha is on its way.</p>
