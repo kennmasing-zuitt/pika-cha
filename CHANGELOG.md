@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.0](https://github.com/kennmasing-zuitt/pika-cha/compare/v1.4.0...v1.5.0) (2026-12-14)
+
+
+### Features
+
+* **account:** profile, order history and featured products (ECA-35) ([#39](https://github.com/kennmasing-zuitt/pika-cha/issues/39)) ([7179e01](https://github.com/kennmasing-zuitt/pika-cha/commit/7179e01f4840ee6ca10760a7c4f17cb242e79567))
+* **admin:** dashboard with orders, users, turn-off reasons and make admin (ECA-34) ([#38](https://github.com/kennmasing-zuitt/pika-cha/issues/38)) ([e37f483](https://github.com/kennmasing-zuitt/pika-cha/commit/e37f4830c25fb16841a809acf674514f3bf9cbc9))
+* **auth:** after-register notice and logged-in guard (ECA-31) ([#35](https://github.com/kennmasing-zuitt/pika-cha/issues/35)) ([dceccf4](https://github.com/kennmasing-zuitt/pika-cha/commit/dceccf4ddf1f8ee43cbc762a943e9c348917ead2))
+* **cart:** swirl badge and quiet heading focus on order placed (ECA-32) ([#36](https://github.com/kennmasing-zuitt/pika-cha/issues/36)) ([dac1ee4](https://github.com/kennmasing-zuitt/pika-cha/commit/dac1ee4f94ff4cad9e1b832e90ee3fb065810f26))
+* **cart:** unavailable items and max 5 per product (ECA-30) ([#32](https://github.com/kennmasing-zuitt/pika-cha/issues/32)) ([5450e40](https://github.com/kennmasing-zuitt/pika-cha/commit/5450e405e977bb1b0b015b53e3172f8835a5bb51))
+* **nav:** mobile right drawer and cart count beside the menu button (ECA-33) ([#37](https://github.com/kennmasing-zuitt/pika-cha/issues/37)) ([e25f8ff](https://github.com/kennmasing-zuitt/pika-cha/commit/e25f8ffc4c1889c504d4b089dfcd27a01f9fc8ed))
+
+
+### Bug Fixes
+
+* **cart:** dash summary while a row cannot load (ECA-30) ([#34](https://github.com/kennmasing-zuitt/pika-cha/issues/34)) ([d34e99b](https://github.com/kennmasing-zuitt/pika-cha/commit/d34e99b52f2ae4ef2be28bbefb2d24c87c31f95a))
+
 ## [1.4.0](https://github.com/kennmasing-zuitt/pika-cha/compare/v1.3.0...v1.4.0) (2026-12-11)
 
 
